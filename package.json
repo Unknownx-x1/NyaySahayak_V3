@@ -1,0 +1,1 @@
+{"name":"nyaysahayak","version":"0.1.0","private":true,"workspaces":["apps/web","packages/*"],"scripts":{"build:tokens":"npm run build -w @nyaysahayak/design-tokens","build:web":"npm run build -w @nyaysahayak/web","lint":"npm run lint -w @nyaysahayak/web","typecheck":"npm run typecheck -w @nyaysahayak/web"},"engines":{"node":">=20"}}

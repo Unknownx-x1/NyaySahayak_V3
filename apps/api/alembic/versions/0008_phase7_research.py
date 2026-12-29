@@ -1,0 +1,256 @@
+"""phase7: legal research engine (sources, statutes, judgments, reports)"""
+revision = "0008"
+down_revision = "0007"
+from alembic import op
+import sqlalchemy as sa
+from pgvector.sqlalchemy import Vector
+from sqlalchemy.dialects.postgresql import TSVECTOR
+
+STR = sa.String(36)
+_TS = [sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+       sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False)]
+
+
+def upgrade():
+    op.create_table(
+        "legal_sources",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("source_key", sa.String(100), nullable=False, unique=True, index=True),
+        sa.Column("name", sa.String(300), nullable=False, server_default=""),
+        sa.Column("category", sa.String(30), nullable=False, server_default="repository", index=True),
+        sa.Column("jurisdiction", sa.String(100), nullable=False, server_default="IN"),
+        sa.Column("court", sa.String(200), nullable=False, server_default=""),
+        sa.Column("official", sa.Boolean, nullable=False, server_default="false", index=True),
+        sa.Column("access_method", sa.String(50), nullable=False, server_default="manual"),
+        sa.Column("base_url", sa.String(500), nullable=False, server_default=""),
+        sa.Column("licensing", sa.JSON, nullable=False, server_default="{}"),
+        sa.Column("attribution", sa.Text, nullable=False, server_default=""),
+        sa.Column("enabled", sa.Boolean, nullable=False, server_default="true", index=True),
+        sa.Column("health", sa.String(30), nullable=False, server_default="unknown", index=True),
+        sa.Column("last_sync_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("sync_error", sa.Text, nullable=False, server_default=""),
+        sa.Column("meta", sa.JSON, nullable=False, server_default="{}"),
+        *_TS,
+    )
+    op.create_table(
+        "statutes",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("source_id", STR, sa.ForeignKey("legal_sources.id"), nullable=True, index=True),
+        sa.Column("title", sa.String(500), nullable=False, server_default="", index=True),
+        sa.Column("short_title", sa.String(300), nullable=False, server_default="", index=True),
+        sa.Column("act_number", sa.String(100), nullable=False, server_default="", index=True),
+        sa.Column("year", sa.Integer, nullable=True, index=True),
+        sa.Column("enactment_date", sa.String(20), nullable=True),
+        sa.Column("commencement_date", sa.String(20), nullable=True),
+        sa.Column("issuing_authority", sa.String(300), nullable=False, server_default=""),
+        sa.Column("jurisdiction", sa.String(100), nullable=False, server_default="IN"),
+        sa.Column("official_source_url", sa.String(800), nullable=False, server_default=""),
+        sa.Column("source_doc_ref", sa.String(500), nullable=False, server_default=""),
+        sa.Column("status", sa.String(40), nullable=False, server_default="in_force", index=True),
+        sa.Column("last_verified_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("checksum", sa.String(64), nullable=False, server_default="", index=True),
+        sa.Column("is_fixture", sa.Boolean, nullable=False, server_default="false", index=True),
+        sa.Column("meta", sa.JSON, nullable=False, server_default="{}"),
+        *_TS,
+    )
+    op.create_table(
+        "statutory_versions",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("statute_id", STR, sa.ForeignKey("statutes.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("version_label", sa.String(200), nullable=False, server_default=""),
+        sa.Column("text", sa.Text, nullable=False, server_default=""),
+        sa.Column("effective_from", sa.String(20), nullable=True, index=True),
+        sa.Column("effective_to", sa.String(20), nullable=True),
+        sa.Column("amendment_source", sa.String(500), nullable=False, server_default=""),
+        sa.Column("commencement_notification", sa.String(500), nullable=False, server_default=""),
+        sa.Column("verification_status", sa.String(20), nullable=False, server_default="UNVERIFIED", index=True),
+        sa.Column("checksum", sa.String(64), nullable=False, server_default="", index=True),
+        sa.Column("is_fixture", sa.Boolean, nullable=False, server_default="false"),
+        *_TS,
+    )
+    op.create_table(
+        "statutory_provisions",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("statute_id", STR, sa.ForeignKey("statutes.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("version_id", STR, sa.ForeignKey("statutory_versions.id"), nullable=True, index=True),
+        sa.Column("section_number", sa.String(100), nullable=False, server_default="", index=True),
+        sa.Column("heading", sa.String(500), nullable=False, server_default=""),
+        sa.Column("provision_text", sa.Text, nullable=False, server_default=""),
+        sa.Column("subsections", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("commencement_date", sa.String(20), nullable=True),
+        sa.Column("effective_from", sa.String(20), nullable=True),
+        sa.Column("effective_to", sa.String(20), nullable=True),
+        sa.Column("amendment_history", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("repeal_info", sa.Text, nullable=False, server_default=""),
+        sa.Column("official_source_ref", sa.String(800), nullable=False, server_default=""),
+        sa.Column("verification_status", sa.String(20), nullable=False, server_default="UNVERIFIED", index=True),
+        sa.Column("checksum", sa.String(64), nullable=False, server_default="", index=True),
+        sa.Column("is_fixture", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column("tsv", TSVECTOR, nullable=True),
+        *_TS,
+    )
+    op.create_index("ix_provisions_tsv", "statutory_provisions", ["tsv"], postgresql_using="gin")
+    op.create_table(
+        "statute_relationships",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("from_statute_id", STR, sa.ForeignKey("statutes.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("from_provision_id", sa.String(36), nullable=True, index=True),
+        sa.Column("to_statute_id", STR, sa.ForeignKey("statutes.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("to_provision_id", sa.String(36), nullable=True),
+        sa.Column("relationship_type", sa.String(30), nullable=False, server_default="", index=True),
+        sa.Column("basis", sa.Text, nullable=False, server_default=""),
+        sa.Column("source_ref", sa.String(800), nullable=False, server_default=""),
+        sa.Column("verification_status", sa.String(20), nullable=False, server_default="CANDIDATE", index=True),
+        sa.Column("effective_date", sa.String(20), nullable=True),
+        *_TS,
+    )
+    op.create_table(
+        "judgments",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("source_id", STR, sa.ForeignKey("legal_sources.id"), nullable=True, index=True),
+        sa.Column("case_title", sa.String(500), nullable=False, server_default="", index=True),
+        sa.Column("court", sa.String(300), nullable=False, server_default="", index=True),
+        sa.Column("court_level", sa.String(30), nullable=False, server_default="OTHER", index=True),
+        sa.Column("bench", sa.String(500), nullable=False, server_default=""),
+        sa.Column("case_number", sa.String(300), nullable=False, server_default="", index=True),
+        sa.Column("judgment_date", sa.String(20), nullable=True, index=True),
+        sa.Column("neutral_citation", sa.String(300), nullable=False, server_default="", index=True),
+        sa.Column("reported_citation", sa.String(300), nullable=False, server_default="", index=True),
+        sa.Column("parties", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("statutes_cited", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("source_url", sa.String(800), nullable=False, server_default=""),
+        sa.Column("source_doc_ref", sa.String(500), nullable=False, server_default=""),
+        sa.Column("source_type", sa.String(30), nullable=False, server_default="official", index=True),
+        sa.Column("verification_status", sa.String(20), nullable=False, server_default="UNVERIFIED", index=True),
+        sa.Column("verification_note", sa.Text, nullable=False, server_default=""),
+        sa.Column("checksum", sa.String(64), nullable=False, server_default="", index=True),
+        sa.Column("is_fixture", sa.Boolean, nullable=False, server_default="false", index=True),
+        sa.Column("full_text", sa.Text, nullable=False, server_default=""),
+        sa.Column("tsv", TSVECTOR, nullable=True),
+        sa.Column("meta", sa.JSON, nullable=False, server_default="{}"),
+        *_TS,
+    )
+    op.create_index("ix_judgments_tsv", "judgments", ["tsv"], postgresql_using="gin")
+    op.create_table(
+        "judgment_paragraphs",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("judgment_id", STR, sa.ForeignKey("judgments.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("para_number", sa.String(50), nullable=True),
+        sa.Column("para_text", sa.Text, nullable=False, server_default=""),
+        sa.Column("source_page", sa.String(50), nullable=True),
+        sa.Column("source_url", sa.String(800), nullable=False, server_default=""),
+        sa.Column("extraction_method", sa.String(40), nullable=False, server_default="manual"),
+        sa.Column("extraction_confidence", sa.Float, nullable=False, server_default="0.5"),
+        sa.Column("checksum", sa.String(64), nullable=False, server_default=""),
+        *_TS,
+    )
+    op.create_table(
+        "judgment_citations",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("from_judgment_id", STR, sa.ForeignKey("judgments.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("to_judgment_id", STR, sa.ForeignKey("judgments.id"), nullable=True, index=True),
+        sa.Column("to_citation", sa.String(300), nullable=False, server_default=""),
+        sa.Column("relationship", sa.String(30), nullable=False, server_default="REFERRED_TO", index=True),
+        sa.Column("evidence_quote", sa.Text, nullable=False, server_default=""),
+        sa.Column("verification_status", sa.String(20), nullable=False, server_default="CANDIDATE", index=True),
+        *_TS,
+    )
+    op.create_table(
+        "legal_topics",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("name", sa.String(300), nullable=False, unique=True, index=True),
+        sa.Column("description", sa.Text, nullable=False, server_default=""),
+        *_TS,
+    )
+    op.create_table(
+        "legal_propositions",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("topic_id", STR, sa.ForeignKey("legal_topics.id"), nullable=True, index=True),
+        sa.Column("statement", sa.Text, nullable=False, server_default=""),
+        sa.Column("judgment_id", STR, sa.ForeignKey("judgments.id"), nullable=True, index=True),
+        sa.Column("paragraph_id", STR, sa.ForeignKey("judgment_paragraphs.id"), nullable=True),
+        sa.Column("provision_id", STR, sa.ForeignKey("statutory_provisions.id"), nullable=True),
+        sa.Column("origin", sa.String(30), nullable=False, server_default="REQUIRES_VERIFICATION", index=True),
+        sa.Column("verification_status", sa.String(20), nullable=False, server_default="CANDIDATE", index=True),
+        sa.Column("quote_text", sa.Text, nullable=False, server_default=""),
+        sa.Column("is_fixture", sa.Boolean, nullable=False, server_default="false"),
+        *_TS,
+    )
+    op.create_table(
+        "legal_document_embeddings",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("owner_kind", sa.String(30), nullable=False, index=True),
+        sa.Column("owner_id", sa.String(36), nullable=False, index=True),
+        sa.Column("source_text_hash", sa.String(64), nullable=False, server_default=""),
+        sa.Column("source_version", sa.String(100), nullable=False, server_default=""),
+        sa.Column("model", sa.String(100), nullable=False, index=True),
+        sa.Column("dim", sa.Integer, nullable=False),
+        sa.Column("embedding", Vector, nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
+        sa.UniqueConstraint("owner_kind", "owner_id", "model", name="uq_legal_emb_owner_model"),
+    )
+    op.create_table(
+        "legal_research_queries",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("organization_id", sa.String(36), nullable=False, index=True),
+        sa.Column("case_id", STR, sa.ForeignKey("cases.id", ondelete="CASCADE"), nullable=True, index=True),
+        sa.Column("user_id", STR, sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("question", sa.Text, nullable=False, server_default=""),
+        sa.Column("filters", sa.JSON, nullable=False, server_default="{}"),
+        sa.Column("case_context", sa.JSON, nullable=False, server_default="{}"),
+        sa.Column("as_of_date", sa.String(20), nullable=True),
+        sa.Column("status", sa.String(20), nullable=False, server_default="COMPLETED", index=True),
+        *_TS,
+    )
+    op.create_table(
+        "legal_research_reports",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("query_id", STR, sa.ForeignKey("legal_research_queries.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("organization_id", sa.String(36), nullable=False, index=True),
+        sa.Column("case_id", STR, sa.ForeignKey("cases.id", ondelete="CASCADE"), nullable=True, index=True),
+        sa.Column("synthesis", sa.Text, nullable=False, server_default=""),
+        sa.Column("sources", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("passages", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("citations", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("statutes_used", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("research_timestamp", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("verification", sa.JSON, nullable=False, server_default="{}"),
+        sa.Column("limitations", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("gaps", sa.JSON, nullable=False, server_default="[]"),
+        sa.Column("engine", sa.String(60), nullable=False, server_default="extractive_v1"),
+        sa.Column("meta", sa.JSON, nullable=False, server_default="{}"),
+        *_TS,
+    )
+    op.create_table(
+        "case_saved_authorities",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("organization_id", sa.String(36), nullable=False, index=True),
+        sa.Column("case_id", STR, sa.ForeignKey("cases.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("authority_kind", sa.String(30), nullable=False, index=True),
+        sa.Column("authority_id", sa.String(36), nullable=False, index=True),
+        sa.Column("note", sa.Text, nullable=False, server_default=""),
+        sa.Column("created_by", STR, sa.ForeignKey("users.id"), nullable=True),
+        sa.UniqueConstraint("case_id", "authority_kind", "authority_id", name="uq_case_authority"),
+        *_TS,
+    )
+    op.create_table(
+        "legal_source_sync_jobs",
+        sa.Column("id", STR, primary_key=True),
+        sa.Column("source_id", STR, sa.ForeignKey("legal_sources.id", ondelete="CASCADE"), nullable=False, index=True),
+        sa.Column("status", sa.String(20), nullable=False, server_default="QUEUED", index=True),
+        sa.Column("stats", sa.JSON, nullable=False, server_default="{}"),
+        sa.Column("error_message", sa.Text, nullable=False, server_default=""),
+        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        *_TS,
+    )
+
+
+def downgrade():
+    for t in ("legal_source_sync_jobs", "case_saved_authorities",
+              "legal_research_reports", "legal_research_queries",
+              "legal_document_embeddings", "legal_propositions", "legal_topics",
+              "judgment_citations", "judgment_paragraphs", "judgments",
+              "statute_relationships", "statutory_provisions",
+              "statutory_versions", "statutes", "legal_sources"):
+        op.drop_table(t)

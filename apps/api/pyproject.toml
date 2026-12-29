@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 120
+[tool.ruff.lint]
+ignore = ["B008", "BLE001"]
+[tool.ruff.lint.per-file-ignores]
+"app/api/v1/health.py" = ["BLE001"]
+"app/core/errors.py" = ["BLE001"]
+# Intentional silent fallbacks: encoding sniffing, optional OCR confidence, best-effort bucket/object cleanup
+"app/processing.py" = ["S110", "S112"]
+"app/storage.py" = ["S110"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]

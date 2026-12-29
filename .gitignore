@@ -1,0 +1,44 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+dist/
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+.npm-cache/
+pgdata/
+redisdata/
+miniodata/
+
+# Alternate VCS / sandbox metadata (never part of this repo)
+.hg/
+.sl/
+.eden/
+
+# Local tool credentials and caches
+.aws/
+.cargo/
+
+# Editor / agent workspaces
+.vscode/
+.cursor/
+.muse/
+.agents/
+.claude/
+.gemini/
+
+# Python / test / build caches and logs
+.ruff_cache/
+*.log
+.pytest_cache/
+
+# Local scratch and runtime artifacts
+scratch-phase*/
+scratch-*/
+pytest-of-*/
+torchinductor_*/
+.tmp-vitest/
+storage/

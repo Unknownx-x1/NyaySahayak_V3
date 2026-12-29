@@ -1,0 +1,32 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts || npm install --ignore-scripts
+      - run: npm run build:tokens
+      - run: npm run typecheck -w @nyaysahayak/web
+      - run: npm run build:web
+  api:
+    runs-on: ubuntu-latest
+    services:
+      db: { image: pgvector/pgvector:pg16, env: { POSTGRES_USER: nyay, POSTGRES_PASSWORD: nyay, POSTGRES_DB: nyaysahayak }, ports: ["5432:5432"], options: --health-cmd="pg_isready -U nyay" --health-interval=5s --health-retries=10 }
+      redis: { image: redis:7-alpine, ports: ["6379:6379"] }
+    env: { DATABASE_URL: "postgresql+psycopg://nyay:nyay@localhost:5432/nyaysahayak", REDIS_URL: "redis://localhost:6379/0", STORAGE_BACKEND: "local", LOCAL_STORAGE_DIR: "/tmp/nyay-storage", OCR_PROVIDER: "stub" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r apps/api/requirements-dev.txt
+      - run: cd apps/api && ruff check . && python -m pytest -q
+      - run: cd apps/api && alembic upgrade head
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build api worker web
+      - run: docker compose config --quiet

@@ -1,0 +1,101 @@
+﻿
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: nyay
+      POSTGRES_PASSWORD: nyay
+      POSTGRES_DB: nyaysahayak
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nyay -d nyaysahayak"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6380:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./apps/api
+    environment:
+      DATABASE_URL: "postgresql+psycopg://nyay:nyay@db:5432/nyaysahayak"
+      REDIS_URL: "redis://redis:6379/0"
+      S3_ENDPOINT: "http://silo:9000"
+      S3_BUCKET: ${S3_BUCKET:-nyaysahayak-docs}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-nyayminio}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-change-me-minio-secret}
+      OCR_PROVIDER: ${OCR_PROVIDER:-tesseract}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build: ./apps/api
+    command: celery -A app.worker.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      DATABASE_URL: "postgresql+psycopg://nyay:nyay@db:5432/nyaysahayak"
+      REDIS_URL: "redis://redis:6379/0"
+      S3_ENDPOINT: "http://silo:9000"
+      S3_BUCKET: ${S3_BUCKET:-nyaysahayak-docs}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-nyayminio}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-change-me-minio-secret}
+      OCR_PROVIDER: ${OCR_PROVIDER:-tesseract}
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+      silo:
+        condition: service_healthy
+
+  silo:
+    # S3-compatible object storage (PGSTY Silo, community MinIO fork).
+    # Pinned by release tag; storage.py talks to it via plain S3 (boto3) so no app code changes.
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-nyayminio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-change-me-minio-secret}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck: { test: ["CMD", "silo", "healthcheck", "ready"], interval: 5s, timeout: 5s, retries: 12 }
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: "http://localhost:8000"
+    depends_on:
+      - api
+
+volumes:
+  miniodata:
+  pgdata:
+  redisdata:
+
