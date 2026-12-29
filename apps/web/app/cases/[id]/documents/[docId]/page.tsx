@@ -9,7 +9,7 @@ export default function DocumentDetailPage() {
   const [doc, setDoc] = useState<DocItem | null>(null);
   const [pages, setPages] = useState<DocPage[] | null>(null);
   const [at, setAt] = useState(1);
-  const [err, setErr] = useState(""); const [msg, setMsg] = useState("");
+  const [err, setErr] = useState(""); const [msg, setMsg] = useState(""); const [previewErr, setPreviewErr] = useState(false);
   const canPreview = doc && [".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"].includes(doc.file_extension);
 
   const load = useCallback(() => {
@@ -74,7 +74,7 @@ export default function DocumentDetailPage() {
           <div className="mt-3 flex items-center gap-2 text-sm">
             <Button variant="secondary" disabled={at <= 1} onClick={() => setAt(at - 1)}>Previous</Button>
             <label className="sr-only" htmlFor="page-jump">Go to page</label>
-            <select id="page-jump" className="rounded-[var(--radius-control)] border border-[var(--line-default)] bg-white px-2 py-1.5 text-sm" value={at} onChange={(e) => setAt(Number(e.target.value))}>
+            <select id="page-jump" className="rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] px-2 py-1.5 text-sm" value={at} onChange={(e) => setAt(Number(e.target.value))}>
               {(pages ?? []).map((p) => <option key={p.page_number} value={p.page_number}>Page {p.page_number}</option>)}
             </select>
             <Button variant="secondary" disabled={at >= totalPages} onClick={() => setAt(at + 1)}>Next</Button>
@@ -88,11 +88,12 @@ export default function DocumentDetailPage() {
       </div>
       <div>
         <h2 className="font-semibold">Original</h2>
-        {canPreview && doc.file_extension === ".pdf" && <iframe title={`Original PDF: ${doc.original_filename}`} src={fileUrl(`/documents/${doc.id}/preview`)} className="mt-3 h-[520px] w-full rounded-[var(--radius-card)] border border-[var(--line-default)] bg-white" />}
-        {canPreview && doc.file_extension !== ".pdf" && <img src={fileUrl(`/documents/${doc.id}/preview`)} alt={`Original image: ${doc.original_filename}`} className="mt-3 max-h-[520px] w-full rounded-[var(--radius-card)] border border-[var(--line-default)] bg-white object-contain" />}
+        {canPreview && !previewErr && doc.file_extension === ".pdf" && <iframe title={`Original PDF: ${doc.original_filename}`} src={fileUrl(`/documents/${doc.id}/preview`)} onError={() => setPreviewErr(true)} className="mt-3 h-[520px] w-full rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)]" />}
+        {canPreview && !previewErr && doc.file_extension !== ".pdf" && <img src={fileUrl(`/documents/${doc.id}/preview`)} alt={`Original image: ${doc.original_filename}`} onError={() => setPreviewErr(true)} className="mt-3 max-h-[520px] w-full rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] object-contain" />}
+        {canPreview && previewErr && <p role="alert" className="mt-3 rounded-[var(--radius-card)] border border-[var(--line-default)] p-4 text-sm text-[var(--status-contradicted)]">The original could not be loaded — the session may have expired or access was denied. <a className="underline" href={fileUrl(`/documents/${doc.id}/download`)}>Try downloading it</a>, or sign in again.</p>}
         {!canPreview && <p className="mt-3 rounded-[var(--radius-card)] border border-[var(--line-default)] p-4 text-sm text-[var(--ink-secondary)]">Browser preview is not available for {doc.file_extension} files — use Download to open the original. The extracted text on the left preserves paragraph order.</p>}
       </div>
     </section>
-    <p className="mt-8 text-xs text-[var(--ink-secondary)]">Page numbers start at 1. For DOCX and TXT files, pages are logical chunks — never fabricated physical page numbers. Extraction here is plain text only; entity and fact extraction arrive in Phase 3.</p>
+    <p className="mt-8 text-xs text-[var(--ink-secondary)]">Page numbers start at 1. For DOCX and TXT files, pages are logical chunks — never fabricated physical page numbers. Entity and fact extraction live under Intelligence.</p>
   </Shell>;
 }

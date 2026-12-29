@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link"; import { useParams } from "next/navigation"; import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@nyaysahayak/ui"; import { Shell, inputCls } from "@/components/shell";
+import { Button } from "@nyaysahayak/ui"; import { Shell, inputCls } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, fileUrl, uploadWithProgress, type CaseItem, type DocItem } from "@/lib/api";
 import { PROCESSING_STATES, formatBytes, statusMeta, validateFile } from "@/lib/documents";
 
@@ -35,7 +35,6 @@ export default function DocumentsPage() {
     const t = setTimeout(load, q ? 250 : 0);
     return () => clearTimeout(t);
   }, [load, q]);
-  useEffect(load, [load]);
 
   // Poll while any document is still processing.
   useEffect(() => {
@@ -80,7 +79,7 @@ export default function DocumentsPage() {
   }
 
   return <Shell>
-    <p className="text-xs"><Link className="underline" href={`/cases/${id}`}>← Back to case</Link></p>
+    <CaseNav id={id} current="documents" />
     <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
       <div><h1 className="font-serif text-4xl">Documents</h1>{c && <p className="mt-1 font-mono text-xs text-[var(--accent-copper-ink)]">{c.title}</p>}</div>
       <Button variant="secondary" onClick={() => fileRef.current?.click()}>Upload files</Button>
@@ -92,7 +91,7 @@ export default function DocumentsPage() {
       onKeyDown={(e) => { if (e.key === "Enter") fileRef.current?.click(); }}
       onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
       onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) send(e.dataTransfer.files); }}
-      className={`mt-6 rounded-[var(--radius-card)] border border-dashed p-8 text-center text-sm ${drag ? "border-[var(--accent-primary)] bg-white" : "border-[var(--line-default)] bg-[var(--surface-raised)]"}`}>
+      className={`mt-6 rounded-[var(--radius-card)] border border-dashed p-8 text-center text-sm ${drag ? "border-[var(--accent-primary)] bg-[var(--surface-raised)]" : "border-[var(--line-default)] bg-[var(--surface-raised)]"}`}>
       <p className="font-medium">{drag ? "Drop to upload" : "Drag & drop case files here, or use the upload button"}</p>
       <p className="mt-1 text-xs text-[var(--ink-secondary)]">PDF · DOCX · TXT · JPG · PNG · TIFF — up to 25 MB each. Originals are stored securely; text is extracted page by page.</p>
     </div>

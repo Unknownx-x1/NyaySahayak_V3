@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  AGENT_ROLES, ARENA_DISCLAIMER, containsOutcomeClaim, isUnusable,
-  REPORT_SECTIONS, roleLabel, simTypeLabel, statusTone,
+  AGENT_ROLES, ARENA_DISCLAIMER, arenaSourceHref, containsOutcomeClaim,
+  isUnusable, REPORT_SECTIONS, roleLabel, simTypeLabel, statusTone,
+  type ArenaSource,
 } from "./arena";
 
 describe("courtroom arena helpers", () => {
@@ -37,6 +38,14 @@ describe("courtroom arena helpers", () => {
   });
   it("disclaimer denies judicial prediction", () => {
     expect(ARENA_DISCLAIMER).toMatch(/not a judicial outcome/);
+  });
+  it("links sources to their workspace, never guesses", () => {
+    const base: ArenaSource = { id: "s", kind: "authority", ref_id: "c1", label: "Sharma", locator: "", available: true, target_type: "citation_check", target_id: "c1" };
+    expect(arenaSourceHref("case1", base)).toBe("/citations/c1");
+    expect(arenaSourceHref("case1", { ...base, target_type: "claim", target_id: "k" })).toBe("/cases/case1/evidence");
+    expect(arenaSourceHref("case1", { ...base, target_type: "saved_authority", target_id: "a", authority_kind: "judgment", authority_id: "j" })).toBe("/research/judgments/j");
+    expect(arenaSourceHref("case1", { ...base, target_type: "unknown", target_id: "x" })).toBeNull();
+    expect(arenaSourceHref("case1", { ...base, available: false })).toBeNull();
   });
   it("labels simulation types without legal-advice framing", () => {
     expect(simTypeLabel("cross_exam")).toBe("Cross-examination prep");

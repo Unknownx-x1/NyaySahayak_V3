@@ -393,7 +393,7 @@ def test_review_accept_correct_reject_and_history(client):
     db = _db()
     try:
         logs = [a for a in db.query(AuditLog).filter_by(case_id=case["id"], action="intelligence.reviewed").all()]
-        assert len(logs) >= 3 and all(l.detail.get("original_preserved") for l in logs)
+        assert len(logs) >= 3 and all(entry.detail.get("original_preserved") for entry in logs)
     finally:
         db.close()
 

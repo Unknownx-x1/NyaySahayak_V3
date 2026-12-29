@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@nyaysahayak/ui";
-import { Shell, inputCls } from "@/components/shell";
+import { Shell, inputCls } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem } from "@/lib/api";
 import {
   DISCLAIMER, getReport, listReports, listJudgments, runQuery,
@@ -21,7 +21,7 @@ export default function CaseResearchPage() {
   const [report, setReport] = useState<ResearchReport | null>(null);
   const [judgments, setJudgments] = useState<JudgmentCard[]>([]);
   const [history, setHistory] = useState<{ id: string; question: string }[]>([]);
-  const [saved, setSaved] = useState<{ id: string; title: string }[]>([]);
+  const [saved, setSaved] = useState<{ id: string; title: string; authority_kind: string; authority_id: string }[]>([]);
   const [labChecks, setLabChecks] = useState<{ id: string; overall_status: string }[]>([]);
   const [err, setErr] = useState(""); const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -29,12 +29,12 @@ export default function CaseResearchPage() {
   const load = useCallback(async () => {
     const [caseR, histR, savedR] = await Promise.all([
       api<{ case: CaseItem }>(`/cases/${id}`),
-      listReports({}).catch(() => ({ reports: [], total: 0 })),
+      listReports({ case_id: id }).catch(() => ({ reports: [], total: 0 })),
       savedForCase(id).catch(() => ({ saved: [], total: 0 })),
     ]);
     setC(caseR.case);
-    setHistory(histR.reports.filter((r) => r.case_id === id).map((r) => ({ id: r.id, question: r.question })));
-    setSaved(savedR.saved.map((s) => ({ id: s.id, title: s.title })));
+    setHistory(histR.reports.map((r) => ({ id: r.id, question: r.question })));
+    setSaved(savedR.saved.map((s) => ({ id: s.id, title: s.title, authority_kind: s.authority_kind, authority_id: s.authority_id })));
     caseChecks(id).then((r) => setLabChecks(r.checks)).catch(() => {});
   }, [id]);
   useEffect(() => { load().catch((e) => setErr(e instanceof Error ? e.message : "Load failed.")); }, [load]);
@@ -60,14 +60,14 @@ export default function CaseResearchPage() {
     try {
       await saveAuthority(id, "judgment", jid, "Saved from case research");
       const s = await savedForCase(id);
-      setSaved(s.saved.map((x) => ({ id: x.id, title: x.title })));
+      setSaved(s.saved.map((x) => ({ id: x.id, title: x.title, authority_kind: x.authority_kind, authority_id: x.authority_id })));
       setMsg("Authority saved to this case (external — not case evidence).");
     } catch (e) { setErr(e instanceof Error ? e.message : "Save failed."); }
   }
 
   return (
     <Shell>
-      <p className="text-sm"><Link className="underline" href={`/cases/${id}`}>← Back to case</Link></p>
+      <CaseNav id={id} current="research" />
       <h1 className="mt-1 font-serif text-3xl">Case research{c ? ` — ${c.title}` : ""}</h1>
       <p className="mt-1 text-sm text-[var(--ink-secondary)]">{DISCLAIMER} Case allegations inform retrieval; they are not treated as decided law.</p>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -76,8 +76,8 @@ export default function CaseResearchPage() {
           onKeyDown={(e) => { if (e.key === "Enter") ask(); }} />
         <Button onClick={ask} disabled={busy}>{busy ? "Researching…" : "Research"}</Button>
       </div>
-      {err && <p role="alert" className="mt-3 text-sm text-red-700">{err}</p>}
-      {msg && <p role="status" className="mt-3 text-sm text-green-800">{msg}</p>}
+      {err && <p role="alert" className="mt-3 text-sm text-[var(--status-contradicted)]">{err}</p>}
+      {msg && <p role="status" className="mt-3 text-sm text-[var(--status-verified)]">{msg}</p>}
 
       {report && (
         <section aria-label="Research report" className="mt-6 rounded-[var(--radius-card)] border p-4">
@@ -101,7 +101,7 @@ export default function CaseResearchPage() {
           <h2 className="font-serif text-lg">Authorities</h2>
           <ul className="mt-2 grid gap-2">{judgments.map((j) => (
             <li key={j.id} className="text-sm">
-              <span className="font-medium">{j.case_title}</span>
+              <Link className="font-medium underline" href={`/research/judgments/${j.id}`}>{j.case_title}</Link>
               <span className="text-[var(--ink-secondary)]"> · {j.court}</span>
               <div><Button onClick={() => save(j.id)}>Save to case</Button></div>
             </li>))}</ul>
@@ -115,7 +115,7 @@ export default function CaseResearchPage() {
         </section>
         <section aria-label="Saved authorities" className="rounded-[var(--radius-card)] border p-4">
           <h2 className="font-serif text-lg">Saved authorities</h2>
-          <ul className="mt-2 grid gap-1 text-sm">{saved.map((s) => <li key={s.id}>{s.title}</li>)}</ul>
+          <ul className="mt-2 grid gap-1 text-sm">{saved.map((s) => <li key={s.id}>{s.authority_kind === "judgment" ? <Link className="underline" href={`/research/judgments/${s.authority_id}`}>{s.title}</Link> : <span>{s.title} <span className="text-[var(--ink-secondary)]">({s.authority_kind})</span></span>}</li>)}</ul>
           {saved.length === 0 && <p className="mt-2 text-sm text-[var(--ink-secondary)]">Nothing saved. Saved items stay external to case evidence.</p>}
           <h3 className="mt-3 font-medium">Citation Lab checks</h3>
           <ul className="mt-1 grid gap-1 text-sm">{labChecks.map((x) => (

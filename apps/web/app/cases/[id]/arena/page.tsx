@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@nyaysahayak/ui";
-import { Shell, inputCls, labelCls } from "@/components/shell";
+import { Shell, inputCls, labelCls } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem } from "@/lib/api";
 import {
   ARENA_DISCLAIMER, SIM_TYPES, createSimulation, listCaseSimulations,
@@ -19,15 +19,18 @@ export default function ArenaLandingPage() {
   const [form, setForm] = useState({ sim_type: "full_case", title: "", position: "", issues: "" });
   const [err, setErr] = useState(""); const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
       const [caseR, simR] = await Promise.all([
         api<{ case: CaseItem }>(`/cases/${id}`),
-        listCaseSimulations(id).catch(() => ({ simulations: [] as Simulation[] })),
+        listCaseSimulations(id),
       ]);
       setC(caseR.case); setSims(simR.simulations);
     } catch (e) { setErr(e instanceof Error ? e.message : "Load failed."); }
+    finally { setLoading(false); }
   }, [id]);
   useEffect(() => { load().catch(() => {}); }, [load]);
 
@@ -57,20 +60,10 @@ export default function ArenaLandingPage() {
   }
 
   return <Shell>
-    <nav aria-label="Case sections" className="flex gap-2 border-b border-[var(--line-default)] pb-2 text-sm">
-      <Link className="underline" href={`/cases/${id}`}>Overview</Link>
-      <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
-      <Link className="underline" href={`/cases/${id}/intelligence`}>Intelligence</Link>
-      <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
-      <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
-      <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
-      <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>
-      <Link className="underline" href={`/cases/${id}/research`}>Research</Link>
-      <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Courtroom Arena</span>
-    </nav>
+    <CaseNav id={id} current="arena" />
     <h1 className="mt-4 font-serif text-3xl">Courtroom Arena{c ? ` — ${c.title}` : ""}</h1>
     <p className="mt-1 text-sm font-medium">{ARENA_DISCLAIMER}</p>
-    {err && <p role="alert" className="mt-3 text-sm text-red-700">{err}</p>}
+    {err && <p role="alert" className="mt-3 text-sm text-[var(--status-contradicted)]">{err}</p>}
     {msg && <p className="mt-3 text-sm">{msg}</p>}
 
     <section aria-label="Start new simulation" className="mt-6 rounded-[var(--radius-card)] border p-4">
@@ -91,7 +84,8 @@ export default function ArenaLandingPage() {
 
     <section aria-label="Previous simulations" className="mt-6">
       <h2 className="font-serif text-xl">Previous simulations ({sims.length})</h2>
-      {sims.length === 0 && <p className="mt-2 text-sm text-[var(--ink-secondary)]">No simulations yet. Create one above.</p>}
+      {loading && <p className="mt-2 text-sm" aria-busy="true">Loading simulations…</p>}
+      {!loading && sims.length === 0 && !err && <p className="mt-2 text-sm text-[var(--ink-secondary)]">No simulations yet. Create one above.</p>}
       <ul className="mt-3 grid gap-2">{sims.map((s) => (
         <li key={s.id} className="rounded-[var(--radius-card)] border p-3 text-sm">
           <Link className="font-medium underline" href={`/cases/${id}/arena/${s.id}`}>{s.title || simTypeLabel(s.sim_type)}</Link>

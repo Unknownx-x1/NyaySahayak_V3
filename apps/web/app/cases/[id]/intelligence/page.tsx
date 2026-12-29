@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link"; import { useParams } from "next/navigation"; import { useCallback, useEffect, useState } from "react";
-import { Button } from "@nyaysahayak/ui"; import { Shell } from "@/components/shell";
+import { Button } from "@nyaysahayak/ui"; import { Shell } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem, type IntelSummary } from "@/lib/api";
 import { INTEL_KINDS, reviewMeta } from "@/lib/intelligence";
 
@@ -8,12 +8,13 @@ export default function IntelligencePage() {
   const { id } = useParams<{ id: string }>();
   const [c, setC] = useState<CaseItem | null>(null);
   const [sum, setSum] = useState<IntelSummary | null>(null);
+  const [ready, setReady] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState(""); const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    Promise.all([api<{ case: CaseItem }>(`/cases/${id}`), api<IntelSummary>(`/cases/${id}/intelligence`)])
-      .then(([a, b]) => { setC(a.case); setSum(b); })
+    Promise.all([api<{ case: CaseItem }>(`/cases/${id}`), api<IntelSummary>(`/cases/${id}/intelligence`), api<{ documents: { id: string; processing_status: string }[] }>(`/cases/${id}/documents?per_page=100`)])
+      .then(([a, b, d]) => { setC(a.case); setSum(b); setReady(Object.fromEntries(d.documents.map((x) => [x.id, x.processing_status === "COMPLETED" || x.processing_status === "PARTIALLY_COMPLETED"]))); })
       .catch((x) => setErr(x.message));
   }, [id]);
   useEffect(load, [load]);
@@ -37,16 +38,7 @@ export default function IntelligencePage() {
 
   const totals = sum?.totals ?? {};
   return <Shell>
-    <nav aria-label="Case sections" className="flex gap-2 border-b border-[var(--line-default)] pb-2 text-sm">
-      <Link className="underline" href={`/cases/${id}`}>Overview</Link>
-      <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
-      <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Intelligence</span>
-      <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
-      <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
-      <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
-      <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
-      <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>
-    </nav>
+    <CaseNav id={id} current="intelligence" />
     <div className="mt-4"><h1 className="font-serif text-4xl">Case intelligence</h1>
       {c && <p className="mt-1 font-mono text-xs text-[var(--accent-copper-ink)]">{c.title}</p>}</div>
     {msg && <p className="mt-3 text-sm text-[var(--status-verified)]">{msg}</p>}
@@ -69,7 +61,7 @@ export default function IntelligencePage() {
           return <li key={d.document_id} className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-3 text-sm">
             <div><Link className="font-medium underline" href={`/cases/${id}/documents/${d.document_id}`}>{d.filename}</Link>
               <p className="mt-0.5 text-xs text-[var(--ink-secondary)]">{d.run ? <span style={{ color: reviewMeta(d.run.status === "COMPLETED" ? "ACCEPTED" : d.run.status === "FAILED" ? "REJECTED" : "PENDING_REVIEW").tone }}>{d.run.status} · {d.run.engine}</span> : "Not yet extracted"}</p></div>
-            <Button variant="secondary" disabled={busy === d.document_id || !!active} onClick={() => extract(d.document_id)}>{active ? "Extracting…" : d.run ? "Re-extract" : "Extract"}</Button>
+            <Button variant="secondary" disabled={busy === d.document_id || !!active || ready[d.document_id] === false} title={ready[d.document_id] === false ? "Document text is still processing — extraction unlocks when it completes." : undefined} onClick={() => extract(d.document_id)}>{active ? "Extracting…" : ready[d.document_id] === false ? "Processing…" : d.run ? "Re-extract" : "Extract"}</Button>
           </li>;
         })}</ul></section>
       <p className="mt-8 text-xs text-[var(--ink-secondary)]">Extraction combines a deterministic rules baseline with an optional LLM pass. Every item links to its source document and page; nothing here is a legal finding. Review items before relying on them.</p>

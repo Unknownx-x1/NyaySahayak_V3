@@ -15,9 +15,10 @@ import {
 } from "@/lib/citations";
 
 function Tone({ tone, label }: { tone: string; label: string }) {
+  const color = tone === "verified" ? "var(--status-verified)" : tone === "contradicted" ? "var(--status-contradicted)" : tone === "disputed" ? "var(--status-disputed)" : "var(--ink-secondary)";
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line-default)] px-2 py-0.5 text-xs font-medium">
-      <span aria-hidden="true" style={{ color: tone === "verified" ? "green" : tone === "contradicted" ? "red" : "gray" }}>●</span>{label}
+      <span aria-hidden="true" style={{ color }}>●</span>{label}
     </span>
   );
 }
@@ -145,12 +146,13 @@ export default function CheckDetailPage() {
     setRerunDims((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d]));
   }
 
-  if (!detail) return <Shell><p className="text-sm" aria-busy="true">Loading check…</p></Shell>;
+  if (!detail && !err) return <Shell><p className="text-sm" aria-busy="true">Loading check…</p></Shell>;
+  if (!detail) return <Shell><p className="text-sm"><Link className="underline" href="/citations">← Back to Citation Lab</Link></p><p role="alert" className="mt-3 text-sm text-[var(--status-contradicted)]">{err || "Could not load this check."}</p></Shell>;
   const c = detail.check;
 
   return (
     <Shell>
-      <p className="text-sm"><Link className="underline" href="/citations">← Back to Citation Lab</Link></p>
+      <p className="text-sm"><Link className="underline" href="/citations">← Back to Citation Lab</Link>{c.case_id && <span> · <Link className="underline" href={`/cases/${c.case_id}/citations`}>Back to case checks</Link></span>}</p>
       <div className="mt-1 flex flex-wrap items-center gap-2">
         <h1 className="font-serif text-3xl">Citation check</h1>
         <Tone tone={overallTone(c.overall_status)} label={c.overall_status} />
@@ -159,8 +161,8 @@ export default function CheckDetailPage() {
       <p className="mt-1 text-sm text-[var(--ink-secondary)]">
         {detail.submitted.text.slice(0, 160) || `${c.authority_kind} citation`} · version {c.version_number} · review: {c.review_status}
       </p>
-      {err && <p role="alert" className="mt-3 text-sm text-red-700">{err}</p>}
-      {msg && <p role="status" className="mt-3 text-sm text-green-800">{msg}</p>}
+      {err && <p role="alert" className="mt-3 text-sm text-[var(--status-contradicted)]">{err}</p>}
+      {msg && <p role="status" className="mt-3 text-sm text-[var(--status-verified)]">{msg}</p>}
 
       {detail.items.map((item) => (
         <div key={item.id} className="mt-4">
@@ -251,7 +253,7 @@ function CaseActions({ id, caseId }: { id: string; caseId: string | null }) {
         <Button onClick={save} variant="secondary">Save authority</Button>
       </div>
       {msg && <p role="status" className="text-xs">{msg}</p>}
-      {err && <p role="alert" className="text-xs text-red-700">{err}</p>}
+      {err && <p role="alert" className="text-xs text-[var(--status-contradicted)]">{err}</p>}
     </div>
   );
 }
@@ -263,7 +265,7 @@ function CandidateActions({ id }: { id: string }) {
     try { setCands((await getCandidates(id)).items); }
     catch (e) { setErr(e instanceof Error ? e.message : "Failed."); }
   }
-  if (!cands) return <><Button onClick={show} variant="secondary">View authority candidates</Button>{err && <p className="text-xs text-red-700">{err}</p>}</>;
+  if (!cands) return <><Button onClick={show} variant="secondary">View authority candidates</Button>{err && <p className="text-xs text-[var(--status-contradicted)]">{err}</p>}</>;
   return (
     <div className="text-sm">
       {cands.map((c) => (

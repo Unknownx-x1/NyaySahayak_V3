@@ -257,10 +257,13 @@ def _judgment_hit(r) -> LegalHit:
 
 
 def search_paragraphs(db, judgment_id: str, query: str, limit: int = 5) -> list[LegalHit]:
-    from app.db.models import JudgmentParagraph
+    from app.db.models import Judgment, JudgmentParagraph
     if not judgment_id:
         return []
     rows = db.query(JudgmentParagraph).filter_by(judgment_id=judgment_id).all()
+    # Paragraph hits inherit the parent judgment's identity and fixture flag:
+    # a paragraph from a fixture judgment is fixture data, never an authority.
+    parent = db.get(Judgment, judgment_id)
     toks = tokens(query)
     out = []
     for p in rows:
@@ -274,6 +277,11 @@ def search_paragraphs(db, judgment_id: str, query: str, limit: int = 5) -> list[
                       "para_number": p.para_number, "source_page": p.source_page,
                       "extraction_method": p.extraction_method,
                       "extraction_confidence": p.extraction_confidence,
+                      "court": parent.court if parent else None,
+                      "judgment_date": parent.judgment_date if parent else None,
+                      "neutral_citation": parent.neutral_citation if parent else None,
+                      "reported_citation": parent.reported_citation if parent else None,
+                      "is_fixture": parent.is_fixture if parent else None,
                       "quote": (p.para_text or "")[:500]},
                 methods=["paragraph"], matched_on=[f"paragraph keyword overlap ({cov:.2f})"],
                 score=round(cov, 4)))

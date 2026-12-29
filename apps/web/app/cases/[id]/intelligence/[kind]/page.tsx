@@ -26,12 +26,11 @@ export default function KindPage() {
       .catch((x) => setErr(x.message));
   }, [id, kind, q, status, epistemic, page, meta]);
   useEffect(() => { const t = setTimeout(load, q ? 250 : 0); return () => clearTimeout(t); }, [load, q]);
-  useEffect(load, [load]);
 
   async function review(item: IntelItem, action: "accept" | "reject" | "correct") {
     setErr(""); setMsg("");
     try {
-      const body: Record<string, string> = { action, note: cNote };
+      const body: Record<string, string> = { action, note: action === "correct" ? cNote : "" };
       if (action === "correct") { body.corrected_field = cField; body.corrected_text = cText; }
       await api(`/cases/${id}/intelligence/${kind}/${item.id}`, { method: "PATCH", body: JSON.stringify(body) });
       setMsg(action === "accept" ? "Item accepted." : action === "reject" ? "Item rejected." : "Correction saved; the original is preserved.");
@@ -71,8 +70,8 @@ export default function KindPage() {
       {items.map((c) => { const m = reviewMeta(c.review_status); return <li key={c.id} className="rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-4">
         <p className="text-xs font-medium uppercase tracking-widest" style={{ color: m.tone }}>Potential inconsistency — review required</p>
         <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <blockquote className="rounded border-l-2 border-[var(--accent-copper)] bg-[var(--surface-base)] p-3 text-sm">“{formatValue(c.statement_a, 400)}”<footer className="mt-2 font-mono text-xs"><Link className="underline" href={`/cases/${id}/documents/${c.document_a_id}`}>Source A</Link>{c.page_a ? ` · p.${c.page_a}` : ""}</footer></blockquote>
-          <blockquote className="rounded border-l-2 border-[var(--accent-copper)] bg-[var(--surface-base)] p-3 text-sm">“{formatValue(c.statement_b, 400)}”<footer className="mt-2 font-mono text-xs"><Link className="underline" href={`/cases/${id}/documents/${c.document_b_id}`}>Source B</Link>{c.page_b ? ` · p.${c.page_b}` : ""}</footer></blockquote>
+          <blockquote className="rounded border-l-2 border-[var(--accent-copper)] bg-[var(--surface-base)] p-3 text-sm">“{formatValue(c.statement_a, 400)}”<footer className="mt-2 font-mono text-xs"><Link className="underline" href={`/cases/${id}/documents/${c.document_a_id}${c.page_a ? `?page=${c.page_a}` : ""}`}>Source A</Link>{c.page_a ? ` · p.${c.page_a}` : ""}</footer></blockquote>
+          <blockquote className="rounded border-l-2 border-[var(--accent-copper)] bg-[var(--surface-base)] p-3 text-sm">“{formatValue(c.statement_b, 400)}”<footer className="mt-2 font-mono text-xs"><Link className="underline" href={`/cases/${id}/documents/${c.document_b_id}${c.page_b ? `?page=${c.page_b}` : ""}`}>Source B</Link>{c.page_b ? ` · p.${c.page_b}` : ""}</footer></blockquote>
         </div>
         <p className="mt-3 text-sm">{formatValue(c.reason, 500)}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2"><Tone tone={m.tone} label={m.label} />
@@ -89,7 +88,7 @@ export default function KindPage() {
         <td className="p-3"><div className="flex flex-wrap gap-1">
           <Button variant="ghost" onClick={() => review(item, "accept")}>Accept</Button>
           <Button variant="ghost" onClick={() => review(item, "reject")}>Reject</Button>
-          <Button variant="ghost" onClick={() => { setCorrecting(correcting === item.id ? null : item.id); setCField(CORRECTABLE_FIELDS[kind]?.[0] ?? ""); setCText(""); setCNote(""); }}>Correct</Button>
+          {(CORRECTABLE_FIELDS[kind] ?? []).length > 0 && <Button variant="ghost" onClick={() => { setCorrecting(correcting === item.id ? null : item.id); setCField(CORRECTABLE_FIELDS[kind]?.[0] ?? ""); setCText(""); setCNote(""); }}>Correct</Button>}
         </div></td>
       </tr>; })}</tbody></table></div>}
 
@@ -98,14 +97,14 @@ export default function KindPage() {
         <details className="rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] px-3 py-2 text-sm">
           <summary className="cursor-pointer text-[var(--ink-secondary)]">Source & provenance for “{formatValue(item[meta.columns[0]], 80)}”</summary>
           <div className="mt-2 grid gap-1">
-            <p><span className="font-mono text-xs text-[var(--accent-copper-ink)]">p.{item.page_number ?? "—"} · {formatValue(item.extraction_method)} · confidence {Math.round(Number(item.confidence) * 100)}%</span> <Link className="underline" href={`/cases/${id}/documents/${item.document_id}`}>Open source document</Link></p>
+            <p><span className="font-mono text-xs text-[var(--accent-copper-ink)]">p.{item.page_number ?? "—"} · {formatValue(item.extraction_method)} · confidence {Math.round(Number(item.confidence) * 100)}%</span> <Link className="underline" href={`/cases/${id}/documents/${item.document_id}${item.page_number ? `?page=${item.page_number}` : ""}`}>Open source document</Link></p>
             {item.quote_text ? <blockquote className="border-l-2 border-[var(--accent-copper)] bg-[var(--surface-base)] p-2 text-sm">“{item.quote_text}”</blockquote> : null}
             {item.corrected_text ? <p className="text-sm"><span className="font-medium">Correction ({item.corrected_field}):</span> {item.corrected_text}{item.reviewer_note ? ` — note: ${item.reviewer_note}` : ""}</p> : item.reviewer_note ? <p className="text-sm text-[var(--ink-secondary)]">Note: {item.reviewer_note}</p> : null}
             {Array.isArray(item.mentions) && item.mentions.length > 0 ? <p className="text-xs text-[var(--ink-secondary)]">Mentioned on pages: {(item.mentions as { page_number: number }[]).map((x) => x.page_number).join(", ")}</p> : null}
             {kind === "entities" && Array.isArray((item as Record<string, unknown>).aliases) && ((item as Record<string, unknown>).aliases as unknown[]).length > 0 ? <p className="text-xs text-[var(--ink-secondary)]">Aliases: {formatValue((item as Record<string, unknown>).aliases)}</p> : null}
           </div>
         </details>
-        {correcting === item.id && <form className="mt-2 grid max-w-xl gap-2 rounded-[var(--radius-card)] border border-[var(--line-default)] bg-white p-3" onSubmit={(e) => { e.preventDefault(); review(item, "correct"); }}>
+        {correcting === item.id && <form className="mt-2 grid max-w-xl gap-2 rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-3" onSubmit={(e) => { e.preventDefault(); review(item, "correct"); }}>
           <label className="grid gap-1 text-sm font-medium">Field to correct<select className={inputCls} value={cField} onChange={(e) => setCField(e.target.value)}>{(CORRECTABLE_FIELDS[kind] ?? []).map((f) => <option key={f} value={f}>{f}</option>)}</select></label>
           <label className="grid gap-1 text-sm font-medium">Corrected value<textarea className={inputCls} rows={3} required value={cText} onChange={(e) => setCText(e.target.value)} /></label>
           <label className="grid gap-1 text-sm font-medium">Reviewer note (optional)<input className={inputCls} value={cNote} onChange={(e) => setCNote(e.target.value)} /></label>

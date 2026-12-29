@@ -165,3 +165,19 @@ def extract_intelligence_task(self, run_id: str):
             raise
     finally:
         db.close()
+
+@celery_app.task(name="generate_case_report", bind=True, max_retries=1)
+def generate_case_report_task(self, report_id: str, user_id: str):
+    from app.db.session import SessionLocal
+    from app.reports.pipeline import generate_version
+    db = SessionLocal()
+    try:
+        try:
+            return generate_version(db, report_id, user_id)
+        except Exception as exc:
+            if self.request.retries < 1:
+                raise self.retry(exc=exc, countdown=30) from exc
+            raise
+    finally:
+        db.close()
+

@@ -41,3 +41,21 @@ class Settings(BaseSettings):
 
 def get_settings() -> Settings:
     return Settings()
+
+
+def validate_production(s: Settings) -> None:
+    """Fail fast when production would run on placeholder secrets.
+
+    Development keeps convenient defaults; production must not silently
+    inherit them. Called once at application startup."""
+    if (s.environment or "").lower() != "production":
+        return
+    missing = []
+    if not s.secret_key or s.secret_key == "change-me-in-production":
+        missing.append("SECRET_KEY")
+    if s.storage_backend == "s3" and (not s.s3_secret_key or s.s3_secret_key == "change-me-minio-secret"):
+        missing.append("S3_SECRET_KEY")
+    if missing:
+        raise RuntimeError(
+            f"Refusing to start in production without real secrets: {', '.join(missing)}. "
+            "Set them via environment variables (never commit .env).")

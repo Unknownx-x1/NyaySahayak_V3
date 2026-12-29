@@ -1,73 +1,217 @@
 # NyaySahayak 2.0
 
-An AI-powered litigation intelligence platform for the Indian legal ecosystem. It turns unstructured case files into structured, connected, and traceable case intelligence - case-centric, not a generic legal chatbot.
+**From case files to courtroom preparation — an AI-powered legal intelligence workspace for the Indian legal ecosystem.**
 
-> **Status: Phase 8 complete - Citation Lab implemented, tested and documented (six-dimension verification over the Phase 7 corpus; fixtures only for live sources; see the phase roadmap below).**
-> Evidence Mapping and Case Timeline are implemented, tested and documented: every claim carries a provenance-traced evidence map with workflow coverage, and every case carries a versioned chronological timeline with date-precision handling and conflict flags. See the phase roadmap below.
-> The Master Case Graph is implemented, tested and documented: every case builds a versioned, provenance-traced graph of people, organizations, facts, claims, events, documents, evidence, legal references and financial records — with contradictions flagged for review, never decided. See the phase roadmap below.
+[![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791)](https://www.postgresql.org/)
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB)](https://www.python.org/)
 
-## Design (Phase -1 deliverables)
+NyaySahayak turns unstructured litigation files into structured, connected, and traceable case intelligence. It is built for lawyers who prepare Indian cases: upload the record, extract what matters, research the law, verify every citation, stress-test arguments, and generate a grounded preparation report.
 
-- [Reference analysis](docs/phase-01/01-reference-analysis.md) - what we take (and refuse) from edesigninteractive.com, anishdesignn.com, natixial.com
-- [Visual design brief](docs/phase-01/02-visual-design-brief.md) - Editorial Legal Intelligence: marketing site + workspace
-- [Design system](docs/phase-01/03-design-system.md) - tokens, typography, components, state matrix
-- [UX architecture](docs/phase-01/04-ux-architecture.md) - sitemap, workspace shell, key flows, trust rules
-- [Design tokens (JSON)](packages/design-tokens/tokens.json) - machine-readable source of truth
+- Product tour: [docs/audit/final-frontend-audit.md](docs/audit/final-frontend-audit.md)
+- Design system: [docs/design](docs/design)
+- Evaluation: [docs/evaluation/benchmark-results.md](docs/evaluation/benchmark-results.md)
+- Deployment: [docs/operations/deployment.md](docs/operations/deployment.md)
 
-## Architecture & API
+> AI-assisted legal research, document intelligence and case preparation tools. It does not replace professional legal judgment. AI-generated findings must be independently reviewed. Courtroom simulations are hypothetical and do not predict judicial outcomes.
 
-- [System architecture](docs/architecture/system-architecture.md) | [Repository structure](docs/architecture/repository-structure.md) | [Database strategy](docs/architecture/database-strategy.md)
-- [Auth & authorization](docs/architecture/auth-and-authorization.md) | [Phase 1 API](docs/architecture/phase1-api.md)
-- [Document processing & storage](docs/architecture/document-processing.md) | [Phase 2 API](docs/architecture/phase2-api.md)
-- [Document intelligence](docs/architecture/phase3-intelligence.md) | [Extraction plan](docs/architecture/phase3-plan.md)
-- [RAG architecture](docs/architecture/rag-architecture.md) | [Phase 4 API](docs/architecture/phase4-api.md) | [RAG plan](docs/architecture/phase4-plan.md) | [Master Case Graph](docs/architecture/phase5-graph.md) | [Evidence & Timeline](docs/architecture/phase6-evidence-timeline.md) | [Legal Research Engine](docs/architecture/phase7-research.md) | [Citation Lab](docs/architecture/phase8-citation-lab.md)
-- [Environment configuration](docs/architecture/environment-configuration.md) | [Local setup](docs/development/local-setup.md)
+## What it does
 
-## Planned stack
+| Capability | What actually happens |
+|---|---|
+| Case management | Matters with parties, roles, archive lifecycle, and per-case access control. |
+| Documents & OCR | PDF/DOCX/TXT/image ingestion with page-level text, per-page status, and originals preserved. Tesseract runs in Docker; scanned pages without OCR fail honestly. |
+| Document intelligence | Deterministic rules baseline plus optional LLM pass. Facts, claims, parties, events, evidence, financials, contradictions — every item carries a verbatim quote, page number, and epistemic label, and all of it is human-reviewable. |
+| Ask Case (RAG) | Keyword + full-text + structured retrieval with extractive cited answers. If the record lacks evidence, it says so instead of inventing an answer. |
+| Master Case Graph | Versioned entity/fact graph with provenance, contradiction candidates, and reviews that survive regeneration. |
+| Evidence mapping | Claim-to-evidence links marked explicit, suggested, or human-created; supports, challenges, contradicts, or context. |
+| Timeline | Chronology with date precision, original expressions, and conflicting-date warnings. |
+| Legal research | Indian statutes with version history and as-of-date applicability; judgments with paragraph provenance; fixture data is always labelled. |
+| Citation Lab | Six independent dimensions — existence, identity, source, quotation, proposition, traceability. One failure can never hide behind a green badge. |
+| Courtroom Arena | Opposing counsel, bench judge, red-team critic, and coach agents argue from the case record. A simulation — not a judicial outcome. |
+| Reports | Professional PDF/DOCX preparation reports with provenance, review states, and disclaimers; versioned, with stale detection. |
+| Multi-tenancy | Organization isolation, case-level roles (owner/admin/member/viewer), audit logging. |
 
-- **Frontend:** Next.js, React, TypeScript, Tailwind CSS, shadcn/ui, Framer Motion, React Flow, D3.js, TanStack Table
-- **Backend:** Python, FastAPI, Pydantic, SQLAlchemy 2.0, Alembic
-- **Data/infra:** PostgreSQL + pgvector, Redis, Celery, S3-compatible storage (MinIO local), Docker Compose
-- **AI:** LangGraph, provider-independent LLM/embedding/OCR interfaces, hybrid retrieval + reranking
-- **Docs/AI pipeline:** PyMuPDF, Tesseract OCR (EasyOCR optional), python-docx
-- **Testing:** Pytest, Vitest, Playwright
+## Architecture
 
-## Roadmap
-
-| Phase | Scope | Status |
-|---|---|---|
-| -1 | Design system & UX architecture | Done |
-| 0 | Technical foundation (monorepo, Docker, CI, tokens to Tailwind) | Done |
-| 1 | Authentication & case management | Done |
-| 2 | Document ingestion & OCR | Done |
-| 3 | Document intelligence (entities, facts, events) | Done |
-| 4 | Case-aware RAG | Done |
-| 5 | Master Case Graph | Done |
-| 6 | Evidence Mapping & Timeline | Done |
-| 6 | Evidence mapping & timeline | - |
-| 7 | Indian legal research engine | Done |
-| 8 | Six-Dimension Citation Lab | Done |
-| 9 | Multi-Agent Courtroom Arena | - |
-| 10 | Frontend integration & reports | - |
-| 11 | Security, testing & deployment | - |
-
-## Repository layout
-
+```mermaid
+flowchart LR
+    subgraph web["apps/web — Next.js 15"]
+        UI[Workspace UI]
+    end
+    subgraph api["apps/api — FastAPI"]
+        REST[REST routers]
+        RAG[Ask Case RAG]
+        INTEL[Extraction]
+        GRAPH[Graph / Evidence / Timeline]
+        RES[Research / Citations]
+        ARENA[Arena agents]
+        REP[Reports]
+    end
+    subgraph data["Data & jobs"]
+        PG[(PostgreSQL + pgvector)]
+        REDIS[(Redis)]
+        CEL[Celery worker]
+        SILO[(Silo S3 storage)]
+    end
+    subgraph ai["Providers (optional)"]
+        LLM[OpenAI / Gemini / Ollama or stub]
+        EMB[Embeddings or stub]
+        OCR[Tesseract OCR]
+    end
+    UI --> REST
+    REST --> RAG & INTEL & GRAPH & RES & ARENA & REP
+    REST --> PG
+    RAG --> PG
+    CEL --> PG
+    CEL --> REDIS
+    REST --> SILO
+    CEL --> SILO
+    INTEL --> LLM
+    INTEL --> OCR
+    RAG --> EMB
 ```
-apps/web        Next.js frontend (marketing + workspace)
-apps/api        FastAPI backend (auth, orgs, cases, documents, Celery worker)
-packages/ui     shadcn/ui-based component library
-packages/design-tokens   Design tokens (single source of truth)
-docs/           Phase, architecture and development documentation
-infrastructure/ Postgres init and infra notes
+
+Without provider keys the platform runs fully on its rules + stub paths: extraction uses the deterministic engine, answers are extractive, and anything needing a model reports itself unavailable instead of faking results.
+
+## Technology stack
+
+- **Frontend:** Next.js 15, React 19, TypeScript 5, Tailwind CSS 4, workspace UI primitives in `packages/ui`, design tokens in `packages/design-tokens`, lucide-react icons. Tested with Vitest, `tsc`, ESLint.
+- **Backend:** Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, Celery 5, PyMuPDF, python-docx, Pillow, pytesseract, boto3. Tested with pytest, evaluated with `scripts/eval_benchmark.py`.
+- **Data:** PostgreSQL 16 with pgvector, Redis, Silo-compatible S3 object storage (swap for AWS S3 via `S3_*` settings; AWS compatibility itself is not verified here).
+- **AI:** provider abstractions with per-call timeouts. OpenAI (`pip install openai`) and Gemini (`pip install google-generativeai`) SDKs are optional lazy dependencies; Ollama works over HTTP with the bundled `httpx`. Defaults are stubs.
+
+## Installation (Windows PowerShell)
+
+Prerequisites: Docker Engine + Compose v2, Node 22, Python 3.12+.
+
+```powershell
+git clone https://github.com/Unknownx-x1/NyaySahayak_V3.git
+cd NyaySahayak_V3
+Copy-Item .env.example .env
+docker compose up --build
 ```
 
-## Run (Phase 4)
+Then, in a second shell:
 
-Full stack: `copy .env.example .env` then `docker compose up --build` - web http://localhost:3000, API http://localhost:8000/api/v1/health, Silo console http://localhost:9001. Open a case, go to Documents, upload files; the worker extracts pages and indexes them automatically. Then open Intelligence, press Extract on a document, and review entities, facts, claims, dates, provisions, evidence and amounts - each item links to its source page. Then open Ask Case and ask anything: answers cite their source pages, refuse when the record lacks evidence, and preserve allegations vs established facts. `LLM_PROVIDER` and `EMBEDDING_PROVIDER` default to `stub` (rules baseline + extractive cited answers); set `openai`, `gemini` or `ollama` with keys to enable the LLM enhancement pass and vector search.
+```powershell
+docker compose exec api alembic upgrade head
+```
 
-Verify without Docker: `npm run build:tokens; npm run typecheck -w @nyaysahayak/web; npm run build:web; npm run test -w @nyaysahayak/web` and `cd apps/api; $env:PYTHONPATH='.'; python -m pytest -q` (uses hermetic local storage + SQLite; live Postgres/MinIO needed for `alembic upgrade head` and end-to-end processing). See [local setup](docs/development/local-setup.md).
+Migrations are explicit — nothing migrates automatically at container startup.
 
-## Trust principles (apply to every phase)
+| Service | Address |
+|---|---|
+| Workspace | http://localhost:3000 |
+| API health | http://localhost:8000/api/v1/health |
+| API docs | http://localhost:8000/docs |
+| Storage console | http://localhost:9001 |
 
-Every extracted fact keeps case ID, document ID, page, original text, method, confidence, and review status. Allegations are never silently presented as facts, citations are never invented, and AI conclusions either cite supporting evidence or are labelled as inferences.
+For local development without Docker, see [docs/development/local-setup.md](docs/development/local-setup.md). Never commit `.env` (it is gitignored); production refuses placeholder secrets at startup.
+
+## Environment variables
+
+| Group | Key | Required | Notes |
+|---|---|---|---|
+| Database | `DATABASE_URL` | Yes | Postgres + pgvector. Default points at the Compose `db` service. |
+| Queue | `REDIS_URL` | Yes | Compose maps it to host port 6380. |
+| Storage | `STORAGE_BACKEND`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `LOCAL_STORAGE_DIR` | Backend + creds | `s3` in Docker, `local` for hermetic dev/test. |
+| Auth | `SECRET_KEY` | Yes | Random string; placeholders rejected when `ENV=production`. |
+| AI answers | `LLM_PROVIDER` (`stub`\|`openai`\|`gemini`\|`ollama`), `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` | No | `stub` = extractive answers. OpenAI/Gemini need their SDK installed plus a key. |
+| Embeddings | `EMBEDDING_PROVIDER`, `EMBEDDING_MODEL`, `EMBEDDING_API_KEY`, `EMBEDDING_DIM` | No | `stub` = keyword/structured retrieval. A model/dimension mismatch is refused, never silently mixed. |
+| OCR | `OCR_PROVIDER` (`tesseract`\|`stub`) | No | Tesseract ships in the API image. |
+| Frontend | `NEXT_PUBLIC_API_URL`, `CORS_ORIGINS` | Yes | Must match the deployed hosts. |
+| Uploads | `MAX_UPLOAD_MB`, `MAX_PAGES` | No | Defaults 25 MB / 2000 pages. |
+
+## Project structure
+
+```text
+apps/web            Next.js workspace (30 routes: auth, dashboard, case workspace,
+                    research, citations, arena, reports, org/profile)
+apps/web/lib        Typed API clients + Vitest suites per module
+apps/web/components Shell, case navigation, shared UI helpers
+apps/api            FastAPI service (14 routers under /api/v1)
+apps/api/app/intel  Extraction engine and LLM provider abstractions
+apps/api/app/rag    Case-aware retrieval and grounded answers
+apps/api/app/graph  Master Case Graph service
+apps/api/app/research Phase 7 legal corpus (sources, statutes, judgments)
+apps/api/app/arena   Phase 9 multi-agent simulation
+apps/api/alembic    Migrations 0001 → 0011 (single head)
+packages/ui         Shared React primitives (Button, provenance badges)
+packages/design-tokens  Single source of truth (tokens.json → CSS)
+scripts/eval_benchmark.py  Labelled synthetic evaluation (39 checks)
+docs/               Architecture, design, development, audit, evaluation,
+                    security, operations, release
+```
+
+## Database
+
+Tenant isolation is structural: organizations own cases, and every record (documents, pages, extraction runs and items, graph versions, evidence maps, timelines, conversations, research, citation checks, simulations, reports) carries an organization or case scope enforced at query time.
+
+- **Identity & cases:** users, organizations, memberships, cases, parties, permissions, audit log.
+- **Documents:** documents, pages (page-level status), processing jobs, checksum dedupe.
+- **Intelligence:** extraction runs (idempotent, retry-safe) plus item tables for entities, facts, claims, events, legal references, evidence, financials, contradictions — all with quote, page, and epistemic provenance.
+- **RAG:** document chunks with index versions, conversations, messages with persisted retrieval traces.
+- **Graph/evidence/timeline:** versioned snapshots; reviews and human overrides survive regeneration.
+- **Legal corpus:** sources registry, statutes + provision versions, judgments + paragraphs, research queries and reports. Fixtures are labelled, never mixed with real authorities.
+- **Verification & simulation:** citation checks with six dimension results and review history; arena simulations with context snapshots, agent runs, messages, findings; report threads with versions and source snapshots.
+
+Migrations run via Alembic (`alembic upgrade head` from `apps/api`, requires Postgres with pgvector). History is linear, one head (`0011`). Never run destructive commands against a live volume; test restores in an isolated project.
+
+## Security and trust
+
+- Password hashing, refresh rotation with reuse detection, revocation, reset without enumeration, rate-limited auth, CSRF (cookie pair; bearer bypass for API clients), secure cookies in production.
+- Organization and case scoping on every query and background task; viewer roles are read-only; downloads resolve storage keys server-side.
+- Files validated (type, MIME, size, archive/image caps), names sanitized, stored under tenant-scoped UUID keys.
+- Retrieved legal text and uploads are untrusted input everywhere: prompt-injection content is analyzed, never obeyed; agents have no tool access from text.
+- Every material answer carries provenance. Citations are validated against retrieved originals; altered quotations and unsupported propositions fail their dimensions independently.
+- Acting on failures is explicit: failed jobs stay FAILED/TIMED_OUT, stale snapshots are labelled, last-good reports are kept, and unavailable providers report as unavailable.
+- Verified this release: 39/39 evaluation checks, full typecheck/lint/test/build green, no secrets in code or logs. Not verified here: live Docker/PostgreSQL runs, backup restore, and provider-backed behavior — see release readiness.
+
+## Testing
+
+```powershell
+# Backend evaluation (hermetic, no network): 39/39 checks on labelled synthetic fixtures
+python scripts/eval_benchmark.py
+
+# Backend unit suite (hermetic SQLite; HTTP tests need loopback sockets)
+cd apps/api; $env:PYTHONPATH='.'; python -m pytest -q
+
+# Backend lint
+cd apps/api; python -m ruff check .
+
+# Frontend tests (50 tests) / typecheck / lint / production build
+npm run test -w @nyaysahayak/web
+npm run typecheck -w @nyaysahayak/web
+npm run lint -w @nyaysahayak/web
+npm run build:web
+
+# Migration validation (needs Postgres + pgvector)
+cd apps/api; alembic upgrade head
+```
+
+## Limitations
+
+- Live Indian legal sources need authorized access and licensing review; without providers the corpus is fixture-labelled and honestly marked.
+- AI output needs professional legal review. Courtroom Arena is a simulation, not a prediction.
+- Vector/full-text Postgres paths and provider-backed extraction require the Docker stack and keys; the hermetic paths verified here are the rules/extractive ones.
+- Production readiness is staging-gated: run the [release checklist](docs/release/release-readiness.md), the Docker end-to-end, and a backup restore before going live.
+
+## Documentation
+
+- [Architecture](docs/architecture) · [Design system](docs/design) · [Local setup](docs/development/local-setup.md)
+- [Final frontend audit](docs/audit/final-frontend-audit.md) · [Phase 11 platform audit](docs/audit/phase11-platform-audit.md)
+- [Evaluation methodology](docs/evaluation/evaluation-methodology.md) · [Benchmark results](docs/evaluation/benchmark-results.md)
+- [Security review](docs/security/security-review.md)
+- [Deployment](docs/operations/deployment.md) · [Backup & restore](docs/operations/backup-and-restore.md) · [Troubleshooting](docs/operations/troubleshooting.md)
+- [Release readiness](docs/release/release-readiness.md)
+- [Roadmap archive](docs/phase-01) (historical phase notes)
+
+## Roadmap status
+
+Phases -1 through 11 are implemented: foundation, auth, ingestion, intelligence, RAG, graph, evidence/timeline, legal research, Citation Lab, Courtroom Arena, integration/reports, and production hardening. This polish pass closed the frontend audit (17 issues fixed, 0 blockers found) and rewrote this README. What remains is operational, not functional: a staging Docker run, backup-restore test, provider keys, and the release gate.
+
+## Disclaimer
+
+NyaySahayak provides AI-assisted legal research, document intelligence and case preparation tools. It does not replace professional legal judgment. AI-generated findings must be independently reviewed. Courtroom simulations are hypothetical and do not predict judicial outcomes.

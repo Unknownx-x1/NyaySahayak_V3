@@ -27,7 +27,7 @@ export default function ResearchHome() {
   const [sources, setSources] = useState<LegalSource[]>([]);
   const [recent, setRecent] = useState<{ id: string; question: string }[]>([]);
   const [trans, setTrans] = useState<{ from: string; to: string }[]>([]);
-  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     try {
@@ -36,6 +36,7 @@ export default function ResearchHome() {
       setTrans(t.pairs);
       await listReports().then((r) => setRecent(r.reports.map((x) => ({ id: x.id, question: x.question })))).catch(() => {});
     } catch (e) { setErr(e instanceof Error ? e.message : "Load failed."); }
+    finally { setLoading(false); }
   }, []);
   useEffect(() => { load().catch(() => {}); }, [load]);
 
@@ -57,7 +58,7 @@ export default function ResearchHome() {
           listStatutes({ q: q.trim() }), listProvisions({ q: q.trim() }), listJudgments({ q: q.trim() })]);
         setStatutes(st.statutes); setProvisions(pr.provisions); setJudgments(ju.judgments);
       }
-      const r = await runQuery({ question: q.trim() }).catch(() => null);
+      const r = await runQuery({ question: q.trim() }).catch((e) => { setErr(e instanceof Error ? e.message : "The grounded answer failed; corpus results below are unaffected."); return null; });
       if (r) { setReport(r.report); setRecent((p) => [{ id: r.report.id, question: q.trim() }, ...p].slice(0, 8)); }
     } catch (e) { setErr(e instanceof Error ? e.message : "Search failed."); }
     setBusy(false);
@@ -77,7 +78,8 @@ export default function ResearchHome() {
         </select>
         <Button onClick={search} disabled={busy}>{busy ? "Searching…" : "Search"}</Button>
       </div>
-      {err && <p role="alert" className="mt-3 text-sm text-red-700">{err}</p>}
+      {err && <p role="alert" className="mt-3 text-sm text-[var(--status-contradicted)]">{err}</p>}
+      {loading && !err && <p className="mt-3 text-sm" aria-busy="true">Loading sources and statutes…</p>}
 
       {report && (
         <section aria-label="Research answer" className="mt-6 rounded-[var(--radius-card)] border p-4">

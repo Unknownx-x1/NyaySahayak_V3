@@ -419,13 +419,38 @@ def list_findings(sim_id: str, category: str = "", hypothetical: str = "",
 @router.get("/arena/simulations/{sim_id}/sources")
 def list_sources(sim_id: str, db: DbSession = Depends(get_db),
                  user: User = Depends(get_current_user)):
+    from app.db.models import (CaseSavedAuthority, CitationCheck,
+                               ExtractedClaim, LegalResearchReport)
     sim = _get_sim(db, sim_id, user)
     rows = db.query(ArenaSourceRef).filter_by(simulation_id=sim.id).all()
+
+    def _target(r: ArenaSourceRef) -> dict:
+        # Resolve the ref to a concrete workspace target so the frontend can
+        # deep-link without guessing. Unknown refs stay unlinked, never faked.
+        if r.kind == "claim":
+            claim = db.query(ExtractedClaim).filter_by(id=r.ref_id, case_id=sim.case_id).first()
+            if claim is not None:
+                return {"target_type": "claim", "target_id": claim.id}
+        if r.kind == "authority":
+            saved = db.query(CaseSavedAuthority).filter_by(id=r.ref_id, case_id=sim.case_id).first()
+            if saved is not None:
+                return {"target_type": "saved_authority", "target_id": saved.id,
+                        "authority_kind": saved.authority_kind,
+                        "authority_id": saved.authority_id}
+            check = db.query(CitationCheck).filter_by(id=r.ref_id, case_id=sim.case_id).first()
+            if check is not None:
+                return {"target_type": "citation_check", "target_id": check.id}
+            rep = db.query(LegalResearchReport).filter_by(id=r.ref_id, case_id=sim.case_id).first()
+            if rep is not None:
+                return {"target_type": "research_report", "target_id": rep.id}
+        return {"target_type": "unknown", "target_id": r.ref_id}
+
     return {"simulation_id": sim.id, "total": len(rows),
             "sources": [{"id": r.id, "kind": r.kind, "ref_id": r.ref_id,
                          "label": r.label, "locator": r.locator,
                          "available": r.available,
-                         "agent_run_id": r.agent_run_id} for r in rows],
+                         "agent_run_id": r.agent_run_id,
+                         **_target(r)} for r in rows],
             "note": "Unavailable sources are listed, never substituted."}
 
 

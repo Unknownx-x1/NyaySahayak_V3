@@ -6,12 +6,12 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@nyaysahayak/ui";
-import { Shell, inputCls, labelCls } from "@/components/shell";
+import { Shell, inputCls, labelCls } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import {
-  ARENA_DISCLAIMER, REPORT_SECTIONS, agentRuns, endSimulation,
+  ARENA_DISCLAIMER, REPORT_SECTIONS, agentRuns, arenaSourceHref, endSimulation,
   getReport, listFindings, listMessages, listSources, pauseSimulation,
   postMessage, requestReview, resumeSimulation, roleLabel, simulationStatus,
-  startSimulation, type AgentState,
+  startSimulation, type AgentState, type ArenaSource,
 } from "@/lib/arena";
 
 type Run = { id: string; role: string; status: string; output: Record<string, unknown>; error: string; engine: string };
@@ -34,7 +34,7 @@ export default function ArenaSessionPage() {
   const [runs, setRuns] = useState<Run[]>([]);
   const [messages, setMessages] = useState<{ id: string; role: string; text: string }[]>([]);
   const [findings, setFindings] = useState<{ findings: { id: string; agent_role: string; title: string; detail: string; hypothetical: boolean; verification_status: string }[]; split: Record<string, number> } | null>(null);
-  const [sources, setSources] = useState<{ label: string; locator: string; available: boolean; kind: string }[]>([]);
+  const [sources, setSources] = useState<ArenaSource[]>([]);
   const [report, setReport] = useState<{ version: number; sections: Record<string, unknown> } | null>(null);
   const [target, setTarget] = useState("bench_judge");
   const [text, setText] = useState(""); const [reviewPrompt, setReviewPrompt] = useState("");
@@ -50,9 +50,12 @@ export default function ArenaSessionPage() {
   }, [simId]);
   useEffect(() => { load().catch(() => {}); }, [load]);
 
-  async function act(fn: () => Promise<unknown>, done: string) {
+  async function act(fn: () => Promise<unknown>, done: string, refreshFindings = false) {
     setErr(""); setMsg(""); setBusy(true);
-    try { await fn(); setMsg(done); await load(); }
+    try {
+      await fn(); setMsg(done); await load();
+      if (refreshFindings) await loadFindings();
+    }
     catch (e) { setErr(e instanceof Error ? e.message : "Action failed."); }
     setBusy(false);
   }
@@ -65,6 +68,10 @@ export default function ArenaSessionPage() {
     } catch (e) { setErr(e instanceof Error ? e.message : "Load failed."); }
   }
 
+  // Findings and sources are cheap lists — load once with the session so the
+  // section is never silently stale. The preparation report stays manual.
+  useEffect(() => { loadFindings().catch(() => {}); }, [simId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function loadReport() {
     setErr("");
     try { setReport(await getReport(simId)); }
@@ -72,23 +79,19 @@ export default function ArenaSessionPage() {
   }
 
   return <Shell>
-    <nav aria-label="Case sections" className="flex gap-2 border-b border-[var(--line-default)] pb-2 text-sm">
-      <Link className="underline" href={`/cases/${id}`}>Overview</Link>
-      <Link className="underline" href={`/cases/${id}/arena`}>Arena home</Link>
-      <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Session</span>
-    </nav>
+    <CaseNav id={id} current="arena" />
     <h1 className="mt-4 font-serif text-3xl">Arena session</h1>
     <p className="mt-1 text-sm font-medium">{ARENA_DISCLAIMER}</p>
     <p className="mt-1 text-sm">Status: <span className="font-medium">{status || "loading…"}</span></p>
-    {err && <p role="alert" className="mt-3 text-sm text-red-700">{err}</p>}
+    {err && <p role="alert" className="mt-3 text-sm text-[var(--status-contradicted)]">{err}</p>}
     {msg && <p className="mt-3 text-sm">{msg}</p>}
 
     <div className="mt-4 flex flex-wrap gap-2">
-      <Button variant="secondary" disabled={busy} onClick={() => act(() => startSimulation(simId), "Started.")}>Start / resume pipeline</Button>
-      <Button variant="secondary" disabled={busy} onClick={() => act(() => pauseSimulation(simId), "Paused.")}>Pause</Button>
-      <Button variant="secondary" disabled={busy} onClick={() => act(() => resumeSimulation(simId), "Resumed.")}>Resume</Button>
-      <Button variant="secondary" disabled={busy} onClick={() => act(() => endSimulation(simId).then(() => loadReport()), "Ended; report generated.")}>End + report</Button>
-      <Button variant="secondary" disabled={busy} onClick={() => act(() => load(), "Refreshed.")}>Refresh</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => act(() => startSimulation(simId), "Started.", true)}>Start / resume pipeline</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => act(() => pauseSimulation(simId), "Paused.", true)}>Pause</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => act(() => resumeSimulation(simId), "Resumed.", true)}>Resume</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => act(() => endSimulation(simId).then(() => loadReport()).then(() => loadFindings()), "Ended; report generated.")}>End + report</Button>
+      <Button variant="secondary" disabled={busy} onClick={() => act(async () => { await load(); await loadFindings(); }, "Refreshed.")}>Refresh</Button>
     </div>
 
     <Section title="Agent progress">
@@ -98,7 +101,7 @@ export default function ArenaSessionPage() {
           <span className="font-medium">{roleLabel(role)}</span>
           <span className="text-[var(--ink-secondary)]"> · {a.status} · engine {a.engine || "—"}</span>
           {(a.status === "FAILED" || a.status === "TIMED_OUT") && (
-            <span className="block text-xs text-red-700">Unavailable{a.error ? `: ${a.error}` : " — other agents are unaffected."}</span>)}
+            <span className="block text-xs text-[var(--status-contradicted)]">Unavailable{a.error ? `: ${a.error}` : " — other agents are unaffected."}</span>)}
         </li>))}</ul>
     </Section>
 
@@ -138,8 +141,11 @@ export default function ArenaSessionPage() {
           <span className="font-medium">{f.title}</span>
           <span className="text-[var(--ink-secondary)]"> · {roleLabel(f.agent_role)}{f.hypothetical ? " · hypothetical" : ""} · {f.verification_status}</span>
           <span className="block text-xs">{f.detail}</span></li>))}</ul>}
-      {sources.length > 0 && <ul className="mt-2 grid gap-1 text-sm">{sources.map((s, i) => (
-        <li key={i}>{s.available ? "● " : "○ "}{s.label || s.kind}<span className="text-xs text-[var(--ink-secondary)]"> {s.locator}</span></li>))}</ul>}
+      {sources.length > 0 && <ul className="mt-2 grid gap-1 text-sm">{sources.map((s, i) => {
+        const href = arenaSourceHref(id, s);
+        return (
+          <li key={i}>{s.available ? "● " : "○ "}{href ? <Link className="underline" href={href}>{s.label || s.kind}</Link> : <span>{s.label || s.kind} (unlinked — see locator)</span>}<span className="text-xs text-[var(--ink-secondary)]"> {s.locator}</span></li>);
+      })}</ul>}
     </Section>
 
     <Section title="Preparation report">

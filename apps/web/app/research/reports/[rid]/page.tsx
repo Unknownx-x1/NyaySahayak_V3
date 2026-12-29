@@ -14,7 +14,7 @@ export default function ReportPage() {
   useEffect(() => {
     getReport(rid).then((x) => setR(x.report)).catch((e) => setErr(e instanceof Error ? e.message : "Load failed."));
   }, [rid]);
-  if (err) return <Shell><p role="alert" className="text-sm text-red-700">{err}</p></Shell>;
+  if (err) return <Shell><p role="alert" className="text-sm text-[var(--status-contradicted)]">{err}</p></Shell>;
   if (!r) return <Shell><p className="text-sm" aria-busy="true">Loading report…</p></Shell>;
   return (
     <Shell>

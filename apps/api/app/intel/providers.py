@@ -43,7 +43,7 @@ def parse_extraction(raw: str) -> LLMExtraction:
     text = raw.strip()
     if text.startswith("```"):
         lines = text.splitlines()
-        text = "\n".join(l for l in lines if not l.strip().startswith("```"))
+        text = "\n".join(line for line in lines if not line.strip().startswith("```"))
     try:
         data = json.loads(text)
     except json.JSONDecodeError as e:

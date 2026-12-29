@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@nyaysahayak/ui";
-import { Shell, inputCls } from "@/components/shell";
+import { Shell, inputCls } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem } from "@/lib/api";
 import { reviewMeta } from "@/lib/intelligence";
 import { docHref } from "@/lib/graph";
@@ -50,8 +50,11 @@ export default function EvidencePage() {
   const [versions, setVersions] = useState<EvidenceVersion[]>([]);
   const [claims, setClaims] = useState<ClaimEntry[]>([]);
   const [totalClaims, setTotalClaims] = useState(0);
+  const [mapPage, setMapPage] = useState(1);
   const [items, setItems] = useState<EvidenceSnapshot[]>([]);
   const [totalItems, setTotalItems] = useState(0);
+  const [itemPage, setItemPage] = useState(1);
+  const PER = 20;
   const [tab, setTab] = useState<"matrix" | "items">("matrix");
   const [claimId, setClaimId] = useState("");
   const [rel, setRel] = useState("");
@@ -82,8 +85,8 @@ export default function EvidencePage() {
     return ovR;
   }, [id, versionId]);
 
-  const loadAll = useCallback(async (vid: string | undefined, f: { claim: string; rel: string; origin: string; review: string; doc: string; q: string }) => {
-    const params: Record<string, string> = {};
+  const loadAll = useCallback(async (vid: string | undefined, f: { claim: string; rel: string; origin: string; review: string; doc: string; q: string }, mp = mapPage, ip = itemPage) => {
+    const params: Record<string, string> = { page: String(mp) };
     if (vid) params.version_id = vid;
     if (f.claim) params.claim_id = f.claim;
     if (f.rel) params.relationship_type = f.rel;
@@ -91,17 +94,17 @@ export default function EvidencePage() {
     if (f.review) params.review_status = f.review;
     if (f.doc) params.document_id = f.doc;
     if (f.q) params.q = f.q;
-    const [mr, ir] = await Promise.all([getClaimMap(id, params), listEvidenceItems(id, { q: f.q, document_id: f.doc })]);
+    const [mr, ir] = await Promise.all([getClaimMap(id, params), listEvidenceItems(id, { q: f.q, document_id: f.doc, page: String(ip) })]);
     if (!vid) setVersionId(mr.version.id);
     setClaims(mr.claims);
     setTotalClaims(mr.total);
     setItems(ir.items);
     setTotalItems(ir.total);
-    if (mr.claims.length > 0 && !claimId) setClaimId(mr.claims[0]?.claim.id ?? "");
+    if (mr.claims.length > 0 && !mr.claims.some((e) => e.claim.id === claimId)) setClaimId(mr.claims[0]?.claim.id ?? "");
     setSel(null);
     setDetailLinks([]);
     setDetailEvidence(null);
-  }, [id, claimId]);
+  }, [id, claimId, mapPage, itemPage]);
 
   useEffect(() => {
     setLoading(true);
@@ -112,12 +115,19 @@ export default function EvidencePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  async function applyFilters(e?: React.FormEvent) {
+  function Pager({ page, total, onPage }: { page: number; total: number; onPage: (p: number) => void }) {
+    if (total <= PER) return null;
+    const pages = Math.ceil(total / PER);
+    return <div className="mt-3 flex items-center gap-3 text-sm"><Button variant="secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous</Button><span>Page {page} of {pages} ({total} total)</span><Button variant="secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>Next</Button></div>;
+  }
+
+  async function applyFilters(e?: React.FormEvent, mp = 1, ip = 1) {
     e?.preventDefault();
     setErr("");
     setMsg("");
+    setMapPage(mp); setItemPage(ip);
     try {
-      await loadAll(versionId || undefined, { claim: claimId, rel, origin, review: reviewFilter, doc: docId, q });
+      await loadAll(versionId || undefined, { claim: claimId, rel, origin, review: reviewFilter, doc: docId, q }, mp, ip);
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Could not load the evidence map.");
     }
@@ -133,11 +143,13 @@ export default function EvidencePage() {
         setMsg("Evidence map is already current — no changes since the last snapshot.");
       } else if (r.queued) {
         setMsg("Regeneration queued on the worker. Refreshing…");
+        let settled = false;
         for (let i = 0; i < 20; i++) {
           await new Promise((s) => setTimeout(s, 3000));
           const o = await getEvidenceOverview(id);
-          if (o.version && o.version.id !== versionId && o.version.status === "CURRENT") break;
+          if (o.version && o.version.id !== versionId && o.version.status === "CURRENT") { settled = true; break; }
         }
+        if (!settled) setMsg("Regeneration is still running on the worker. Wait a minute, then press Apply filters to fetch the new snapshot.");
       } else if (r.version) {
         setMsg(`Evidence map rebuilt: ${r.version.claim_count} claims, ${r.version.link_count} relationships.`);
       }
@@ -181,7 +193,7 @@ export default function EvidencePage() {
     }
   }
 
-  async function review(selLink: EvidenceLink, action: "accept" | "reject") {
+  async function review(selLink: EvidenceLink, action: "accept" | "reject" | "needs_clarification") {
     setErr("");
     try {
       const r = await reviewLink(id, selLink.id, action);
@@ -191,7 +203,7 @@ export default function EvidencePage() {
         links: Object.fromEntries(Object.entries(e.links).map(([k, v]) => [k, upd(v)])),
       })));
       setDetailLinks(upd);
-      setMsg(action === "accept" ? "Relationship accepted. The decision survives regeneration." : "Relationship rejected.");
+      setMsg(action === "accept" ? "Relationship accepted. The decision survives regeneration." : action === "reject" ? "Relationship rejected." : "Flagged as needing clarification.");
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Review failed.");
     }
@@ -237,16 +249,7 @@ export default function EvidencePage() {
 
   return (
     <Shell>
-      <nav aria-label="Case sections" className="flex gap-2 border-b border-[var(--line-default)] pb-2 text-sm">
-        <Link className="underline" href={`/cases/${id}`}>Overview</Link>
-        <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
-        <Link className="underline" href={`/cases/${id}/intelligence`}>Intelligence</Link>
-        <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
-        <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Evidence</span>
-        <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
-        <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
-        <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>
-      </nav>
+      <CaseNav id={id} current="evidence" />
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -378,6 +381,7 @@ export default function EvidencePage() {
                       </option>)}
                     </select>
                   </label>
+                  <Pager page={mapPage} total={totalClaims} onPage={(p) => applyFilters(undefined, p, itemPage)} />
                   {selectedClaim ? (
                     <div className="mt-3">
                       <div className="flex flex-wrap items-center gap-2">
@@ -422,7 +426,10 @@ export default function EvidencePage() {
                   )}
                 </>
               ) : (
+                <>
                 <EvidenceItemsTable items={items} total={totalItems} caseId={id} docNames={ov?.documents ?? []} onSelect={(eid) => select({ kind: "evidence", id: eid })} />
+                <Pager page={itemPage} total={totalItems} onPage={(p) => applyFilters(undefined, mapPage, p)} />
+                </>
               )}
             </section>
 
@@ -455,6 +462,7 @@ export default function EvidencePage() {
                   <option value="">Select…</option>
                   {items.map((it) => <option key={it.id} value={it.id}>{(it.label || it.id).slice(0, 60)}</option>)}
                 </select>
+                <span className="text-xs font-normal text-[var(--ink-secondary)]">Lists the current Items page ({itemPage}) — page the table above to find more references.</span>
               </label>
               <label className="grid gap-1 font-medium">Relationship
                 <select className={inputCls} value={manual.relationship_type} onChange={(e) => setManual({ ...manual, relationship_type: e.target.value })}>
@@ -477,7 +485,7 @@ export default function EvidencePage() {
 function LinkCard({ link, caseId, onSelect, onReview, onCorrect }: {
   link: EvidenceLink; caseId: string;
   onSelect: () => void;
-  onReview: (a: "accept" | "reject") => void;
+  onReview: (a: "accept" | "reject" | "needs_clarification") => void;
   onCorrect: (rt: string) => void;
 }) {
   const m = relMeta(link.relationship_type);
@@ -508,6 +516,7 @@ function LinkCard({ link, caseId, onSelect, onReview, onCorrect }: {
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button variant="secondary" onClick={() => onReview("accept")}>Accept</Button>
         <Button variant="ghost" onClick={() => onReview("reject")}>Reject</Button>
+        <Button variant="ghost" onClick={() => onReview("needs_clarification")}>Needs clarification</Button>
         {!correcting ? (
           <Button variant="ghost" onClick={() => setCorrecting(true)}>Correct type</Button>
         ) : (
@@ -568,8 +577,10 @@ function EvidenceDetail({ sel, claims, detailLinks, detailEvidence, contradictio
   onSelectClaim: (cid: string) => void;
   onSelectEvidence: (eid: string) => void;
   onClose: () => void;
-  onReview: (l: EvidenceLink, a: "accept" | "reject") => void;
+  onReview: (l: EvidenceLink, a: "accept" | "reject" | "needs_clarification") => void;
 }) {
+  const [showAllContra, setShowAllContra] = useState(false);
+  const [showAllLinks, setShowAllLinks] = useState(false);
   if (!sel) {
     return (
       <aside aria-label="Details" className="lg:sticky lg:top-4 lg:self-start rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-4 text-sm text-[var(--ink-secondary)]">
@@ -610,17 +621,18 @@ function EvidenceDetail({ sel, claims, detailLinks, detailEvidence, contradictio
         <div className="mt-3">
           <p className="text-xs font-medium uppercase tracking-widest text-[var(--ink-secondary)]">Related contradictions ({contradictions.length})</p>
           <ul className="mt-1 grid gap-1 text-[13px]">
-            {(contradictions as { id: string; reason: string }[]).slice(0, 5).map((cd) => (
+            {(contradictions as { id: string; reason: string }[]).slice(0, showAllContra ? contradictions.length : 5).map((cd) => (
               <li key={cd.id} className="border-l-2 border-[var(--line-default)] pl-2">{cd.reason.slice(0, 160)}</li>
             ))}
           </ul>
+          {contradictions.length > 5 && <button className="mt-1 text-xs underline" onClick={() => setShowAllContra((s) => !s)}>{showAllContra ? "Show fewer" : `Show all ${contradictions.length}`}</button>}
         </div>
       )}
       {detailLinks.length > 0 && (
         <div className="mt-3">
           <p className="text-xs font-medium uppercase tracking-widest text-[var(--ink-secondary)]">Relationships ({detailLinks.length})</p>
           <ul className="mt-1 grid gap-2">
-            {detailLinks.slice(0, 10).map((l) => (
+            {detailLinks.slice(0, showAllLinks ? detailLinks.length : 10).map((l) => (
               <li key={l.id} className="rounded border border-[var(--line-default)] p-2 text-[13px]">
                 <span style={{ color: relMeta(l.relationship_type).tone }}>{relMeta(l.relationship_type).dashed ? "┄" : "─"}</span>{" "}
                 {relMeta(l.relationship_type).label} · {evidenceOriginMeta(l.origin).label}
@@ -634,11 +646,13 @@ function EvidenceDetail({ sel, claims, detailLinks, detailEvidence, contradictio
                   <div className="mt-1.5 flex gap-2">
                     <Button variant="secondary" onClick={() => onReview(l, "accept")}>Accept</Button>
                     <Button variant="ghost" onClick={() => onReview(l, "reject")}>Reject</Button>
+                    <Button variant="ghost" onClick={() => onReview(l, "needs_clarification")}>Needs clarification</Button>
                   </div>
                 )}
               </li>
             ))}
           </ul>
+          {detailLinks.length > 10 && <button className="mt-1 text-xs underline" onClick={() => setShowAllLinks((s) => !s)}>{showAllLinks ? "Show fewer" : `Show all ${detailLinks.length}`}</button>}
         </div>
       )}
     </aside>

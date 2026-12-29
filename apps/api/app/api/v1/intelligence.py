@@ -212,7 +212,9 @@ def review_item(case_id: str, kind: str, item_id: str, body: ReviewIn, request: 
     elif body.action == "reject":
         row.review_status = "REJECTED"
     else:  # correct
-        allowed = REVIEWABLE_FIELDS.get(kind, set())
+        # Route slugs are hyphenated ("legal-references"); the reviewable-field
+        # registry is keyed with underscores. Normalize so corrections work.
+        allowed = REVIEWABLE_FIELDS.get(kind.replace("-", "_"), set())
         if not body.corrected_field or body.corrected_field not in allowed or not body.corrected_text.strip():
             raise AppError("validation_error", f"correct requires corrected_field in {sorted(allowed)} and non-empty corrected_text.", 422)
         row.review_status = "CORRECTED"

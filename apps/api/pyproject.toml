@@ -1,10 +1,16 @@
 [tool.ruff]
 line-length = 120
 [tool.ruff.lint]
-ignore = ["B008", "BLE001"]
+# E701/E702: compact single-line guards (e.g. `if not x: raise ...`) are this
+# codebase's uniform style across all phases; enforcing multi-line splits
+# would churn ~250 sites with zero behavior change. Documented in
+# docs/audit/phase11-platform-audit.md (finding F-LINT-01).
+ignore = ["B008", "BLE001", "E701", "E702"]
 [tool.ruff.lint.per-file-ignores]
 "app/api/v1/health.py" = ["BLE001"]
 "app/core/errors.py" = ["BLE001"]
+# Alembic convention: revision/down_revision assignments precede imports.
+"alembic/versions/*.py" = ["E402"]
 # Intentional silent fallbacks: encoding sniffing, optional OCR confidence, best-effort bucket/object cleanup
 "app/processing.py" = ["S110", "S112"]
 "app/storage.py" = ["S110"]

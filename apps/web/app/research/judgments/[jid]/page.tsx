@@ -18,7 +18,7 @@ export default function JudgmentPage() {
   useEffect(() => {
     judgmentDetail(jid).then(setD).catch((e) => setErr(e instanceof Error ? e.message : "Load failed."));
   }, [jid]);
-  if (err) return <Shell><p role="alert" className="text-sm text-red-700">{err}</p></Shell>;
+  if (err) return <Shell><p role="alert" className="text-sm text-[var(--status-contradicted)]">{err}</p></Shell>;
   if (!d) return <Shell><p className="text-sm" aria-busy="true">Loading judgment…</p></Shell>;
   const j = d.judgment;
   const ql = q.trim().toLowerCase();
@@ -51,7 +51,7 @@ export default function JudgmentPage() {
             <p className="mt-1 text-sm">{p.para_text}</p>
           </article>
         ))}
-        {paras.length === 0 && <p className="text-sm text-[var(--ink-secondary)]">No paragraphs match.</p>}
+        {paras.length === 0 && <p className="text-sm text-[var(--ink-secondary)]">{ql ? "No paragraphs match this search." : "No paragraph text recorded for this judgment — metadata and analysis above are still available."}</p>}
       </section>
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <section aria-label="Extracted issues" className="rounded-[var(--radius-card)] border p-4">

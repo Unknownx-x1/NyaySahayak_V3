@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@nyaysahayak/ui";
-import { Shell, inputCls } from "@/components/shell";
+import { Shell, inputCls } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem } from "@/lib/api";
 import { reviewMeta } from "@/lib/intelligence";
 import { docHref } from "@/lib/graph";
@@ -83,8 +83,11 @@ export default function TimelinePage() {
     return ovR;
   }, [id, versionId]);
 
-  const loadAll = useCallback(async (vid: string | undefined, f: Record<string, string | boolean>) => {
-    const params: Record<string, string> = {};
+  const [evPage, setEvPage] = useState(1);
+  const [showAllConf, setShowAllConf] = useState(false);
+  const PER = 50;
+  const loadAll = useCallback(async (vid: string | undefined, f: Record<string, string | boolean>, pg = evPage) => {
+    const params: Record<string, string> = { page: String(pg) };
     if (vid) params.version_id = vid;
     for (const [k, v] of Object.entries(f)) {
       if (typeof v === "string" && v) params[k] = v;
@@ -92,7 +95,6 @@ export default function TimelinePage() {
     if (f.hideUndated) params.include_undated = "false";
     if (f.conflictsOnly) params.conflicts_only = "true";
     params.sort = sortDir;
-    if (f.hideApprox) params.date_status = params.date_status || "";
     const [er, cr] = await Promise.all([
       listTimelineEvents(id, params),
       listTimelineConflicts(id, vid ? { version_id: vid } : {}),
@@ -107,7 +109,7 @@ export default function TimelinePage() {
     setSelId("");
     setDetail(null);
     setCorrecting(false);
-  }, [id, sortDir]);
+  }, [id, sortDir, evPage]);
 
   useEffect(() => {
     setLoading(true);
@@ -126,12 +128,19 @@ export default function TimelinePage() {
     };
   }
 
+  async function goPage(p: number) {
+    setEvPage(p); setErr("");
+    try { await loadAll(versionId || undefined, currentFilters(), p); }
+    catch (x) { setErr(x instanceof Error ? x.message : "Could not load the timeline."); }
+  }
+
   async function applyFilters(e?: React.FormEvent) {
     e?.preventDefault();
     setErr("");
     setMsg("");
+    setEvPage(1);
     try {
-      await loadAll(versionId || undefined, currentFilters());
+      await loadAll(versionId || undefined, currentFilters(), 1);
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Could not load the timeline.");
     }
@@ -141,9 +150,10 @@ export default function TimelinePage() {
     setQ(""); setCategory(""); setEntity(""); setDocId(""); setReviewFilter("");
     setDateStatus(""); setDateFrom(""); setDateTo("");
     setHideUndated(false); setHideApprox(false); setConflictsOnly(false);
+    setEvPage(1);
     setErr(""); setMsg("");
     try {
-      await loadAll(versionId || undefined, {});
+      await loadAll(versionId || undefined, {}, 1);
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Could not load the timeline.");
     }
@@ -159,11 +169,13 @@ export default function TimelinePage() {
         setMsg("Timeline is already current — no changes since the last snapshot.");
       } else if (r.queued) {
         setMsg("Regeneration queued on the worker. Refreshing…");
+        let settled = false;
         for (let i = 0; i < 20; i++) {
           await new Promise((s) => setTimeout(s, 3000));
           const o = await getTimelineOverview(id);
-          if (o.version && o.version.id !== versionId && o.version.status === "CURRENT") break;
+          if (o.version && o.version.id !== versionId && o.version.status === "CURRENT") { settled = true; break; }
         }
+        if (!settled) setMsg("Regeneration is still running on the worker. Wait a minute, then press Apply to fetch the new snapshot.");
       } else if (r.version) {
         setMsg(`Timeline rebuilt: ${r.version.event_count} events, ${r.version.conflict_count} potential conflicts.`);
       }
@@ -255,16 +267,7 @@ export default function TimelinePage() {
 
   return (
     <Shell>
-      <nav aria-label="Case sections" className="flex gap-2 border-b border-[var(--line-default)] pb-2 text-sm">
-        <Link className="underline" href={`/cases/${id}`}>Overview</Link>
-        <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
-        <Link className="underline" href={`/cases/${id}/intelligence`}>Intelligence</Link>
-        <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
-        <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
-        <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Timeline</span>
-        <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
-        <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>
-      </nav>
+      <CaseNav id={id} current="timeline" />
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -386,7 +389,7 @@ export default function TimelinePage() {
             <fieldset className="grid content-end gap-1 text-[13px]">
               <legend className="sr-only">Display options</legend>
               <label className="flex items-center gap-2"><input type="checkbox" checked={hideUndated} onChange={(e) => setHideUndated(e.target.checked)} /> Hide undated</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={hideApprox} onChange={(e) => setHideApprox(e.target.checked)} /> Exact dates only</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={hideApprox} onChange={(e) => setHideApprox(e.target.checked)} /> Hide approximate dates</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={conflictsOnly} onChange={(e) => setConflictsOnly(e.target.checked)} /> Conflicts only</label>
             </fieldset>
             <div className="flex items-end gap-2">
@@ -408,11 +411,12 @@ export default function TimelinePage() {
               ) : (
                 <TimelineTable events={events} total={total} caseId={id} selId={selId} onSelect={select} />
               )}
+              {total > PER && <div className="mt-3 flex items-center gap-3 text-sm"><Button variant="secondary" disabled={evPage <= 1} onClick={() => goPage(evPage - 1)}>Previous</Button><span>Page {evPage} of {Math.ceil(total / PER)} ({total} total)</span><Button variant="secondary" disabled={evPage >= Math.ceil(total / PER)} onClick={() => goPage(evPage + 1)}>Next</Button></div>}
               {conflicts.length > 0 && (
                 <section aria-label="Potential date conflicts" className="mt-6">
                   <h2 className="font-semibold">Potential date conflicts <span className="font-mono text-xs font-normal text-[var(--ink-secondary)]">{totalConflicts}</span></h2>
                   <ul className="mt-2 grid gap-2">
-                    {conflicts.slice(0, 5).map((cf) => (
+                    {conflicts.slice(0, showAllConf ? conflicts.length : 5).map((cf) => (
                       <li key={cf.id} className="rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-3 text-sm">
                         <p className="text-xs font-medium uppercase tracking-widest" style={{ color: "var(--status-contradicted)" }}>Potential conflict — requires human review</p>
                         {cf.statements.map((s, i) => (
@@ -431,6 +435,7 @@ export default function TimelinePage() {
                       </li>
                     ))}
                   </ul>
+                  {conflicts.length > 5 && <button className="mt-2 text-xs underline" onClick={() => setShowAllConf((s) => !s)}>{showAllConf ? "Show fewer" : `Show all ${conflicts.length}`}</button>}
                 </section>
               )}
             </section>
@@ -476,7 +481,7 @@ function TimelineList({ events, total, caseId, selId, onSelect }: {
   let lastBucket = "";
   return (
     <div>
-      <h2 className="font-semibold">Chronology <span className="font-mono text-xs font-normal text-[var(--ink-secondary)]">{total} events in view</span></h2>
+      <h2 className="font-semibold">Chronology <span className="font-mono text-xs font-normal text-[var(--ink-secondary)]">{events.length === total ? `${total} events in view` : `${events.length} of ${total} events in view (filters hide the rest)`}</span></h2>
       <ol className="mt-3 grid gap-0 border-l-2 border-[var(--line-default)] pl-0">
         {events.map((e) => {
           const bucket = bucketLabel(e);
@@ -645,7 +650,6 @@ function TimelineDetail({ entry, detail, caseId, correcting, dateForm, setDateFo
           <p className="mt-1">{entry.entities.join(", ")}</p>
         </details>
       )}
-      {entry.entities.length <= 4 && entry.entities.length > 0 && null}
       <p className="mt-2 text-xs"><button className="underline" onClick={() => onSelect(entry.id)}>Reload entry</button></p>
     </aside>
   );

@@ -12,7 +12,8 @@ from app.db.models import PasswordReset, Session, User
 from app.db.session import get_db
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-# Dev-only test delivery for password reset (never in production responses except local)
+# Test delivery for password reset. Populated ONLY outside production so reset
+# tokens never sit in production process memory; tests read it directly.
 LAST_RESET_TOKEN: dict[str, str] = {}
 
 def _aware(d):
@@ -83,7 +84,9 @@ def forgot(body: ForgotIn, request: Request, db: DbSession = Depends(get_db)):
     if user:
         token = new_token()
         db.add(PasswordReset(user_id=user.id, token_hash=sha(token), expires_at=datetime.now(UTC) + timedelta(hours=1))); db.commit()
-        LAST_RESET_TOKEN[user.email] = token  # test delivery mechanism (dev only)
+        from app.core.config import get_settings
+        if get_settings().environment != "production":
+            LAST_RESET_TOKEN[user.email] = token
     return {"status": "ok", "message": "If an account exists, a reset link has been sent."}
 
 @router.post("/reset-password")

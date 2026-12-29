@@ -1198,3 +1198,43 @@ class ArenaReport(TimestampMixin, Base):
     version_number: Mapped[int] = mapped_column(Integer, index=True)
     sections: Mapped[dict] = mapped_column(JSON, default=dict)
     generated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class CaseReport(TimestampMixin, Base):
+    """Phase 10: a report thread for one case (full prep, evidence-only, ...).
+    Versions are immutable rows; the thread only tracks the latest pointer."""
+    __tablename__ = "case_reports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str] = mapped_column(String(36), index=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    report_type: Mapped[str] = mapped_column(String(40), default="full_preparation", index=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(20), default="DRAFT", index=True)  # DRAFT|QUEUED|GENERATING|COMPLETED|FAILED|CANCELLED
+    latest_version_number: Mapped[int] = mapped_column(Integer, default=0)
+    stale: Mapped[bool] = mapped_column(Boolean, default=False)
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class ReportVersion(TimestampMixin, Base):
+    """Phase 10: one immutable generation. Artifacts live in object storage;
+    config + source snapshot + fingerprint are persisted for audit and regen."""
+    __tablename__ = "report_versions"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    report_id: Mapped[str] = mapped_column(ForeignKey("case_reports.id", ondelete="CASCADE"), index=True)
+    organization_id: Mapped[str] = mapped_column(String(36), index=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    version_number: Mapped[int] = mapped_column(Integer, index=True)
+    status: Mapped[str] = mapped_column(String(20), default="GENERATING", index=True)  # GENERATING|COMPLETED|FAILED|CANCELLED
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    config_hash: Mapped[str] = mapped_column(String(64), default="", index=True)
+    source_fingerprint: Mapped[str] = mapped_column(String(64), default="")
+    snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    section_order: Mapped[list] = mapped_column(JSON, default=list)
+    pdf_key: Mapped[str] = mapped_column(String(500), default="")
+    docx_key: Mapped[str] = mapped_column(String(500), default="")
+    pdf_sha256: Mapped[str] = mapped_column(String(64), default="")
+    docx_sha256: Mapped[str] = mapped_column(String(64), default="")
+    pdf_pages: Mapped[int] = mapped_column(Integer, default=0)
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    generated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)

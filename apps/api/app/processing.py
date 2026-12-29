@@ -39,6 +39,13 @@ class PageResult:
 
 class OCRUnavailable(Exception): pass
 
+try:
+    from PIL import Image as _PILImage
+    # Pillow only warns on deceptive images by default; refuse instead.
+    _PILImage.MAX_IMAGE_PIXELS = 50_000_000
+except Exception:
+    pass
+
 def get_ocr_provider():
     from app.core.config import get_settings
     name = get_settings().ocr_provider
@@ -122,8 +129,25 @@ def extract_image(data: bytes) -> list[PageResult]:
     r = _ocr_page(buf.getvalue()); r.page_number = 1
     return [r]
 
+# A 25 MB upload cap does not stop archive bombs: a small zip can expand to
+# gigabytes. Refuse to parse archives whose uncompressed total exceeds this.
+MAX_ARCHIVE_EXPANDED_BYTES = 200_000_000
+
+
+def _check_archive_size(data: bytes, label: str) -> None:
+    import zipfile
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            total = sum(i.file_size for i in z.infolist())
+    except Exception as e:
+        raise ValueError(f"Unreadable {label} archive: {e}") from e
+    if total > MAX_ARCHIVE_EXPANDED_BYTES:
+        raise ValueError(f"{label} expands to {total} bytes, over the {MAX_ARCHIVE_EXPANDED_BYTES} safety cap")
+
+
 def extract_docx(data: bytes) -> list[PageResult]:
     import docx as docx_lib
+    _check_archive_size(data, "DOCX")
     try: d = docx_lib.Document(io.BytesIO(data))
     except Exception as e: raise ValueError(f"Unreadable DOCX: {e}") from e
     paras = [p.text for p in d.paragraphs]

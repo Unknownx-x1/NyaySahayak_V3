@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link"; import { useParams } from "next/navigation"; import { useCallback, useEffect, useRef, useState } from "react";
-import { Button } from "@nyaysahayak/ui"; import { Shell } from "@/components/shell";
+import { Button } from "@nyaysahayak/ui"; import { Shell } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem } from "@/lib/api";
 import { askQuestion, citationHref, createConversation, deleteConversation, emptyAnswer, getIndexStatus, listConversations, listMessages, renameConversation, requestReindex, type Answer, type ChatMessage, type Conversation, type IndexStatus } from "@/lib/rag";
 
@@ -58,6 +58,7 @@ export default function ChatPage() {
   async function ask(retryOf?: string) {
     const question = (retryOf ?? q).trim();
     if (!question || busy) return;
+    if (question.length < 3) { setErr("Ask a question of at least 3 characters."); return; }
     setErr(""); setMsg(""); setBusy(true);
     try {
       const convId = active ?? await newConversation();
@@ -101,16 +102,7 @@ export default function ChatPage() {
   }
 
   return <Shell>
-    <nav aria-label="Case sections" className="flex gap-2 border-b border-[var(--line-default)] pb-2 text-sm">
-      <Link className="underline" href={`/cases/${id}`}>Overview</Link>
-      <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
-      <Link className="underline" href={`/cases/${id}/intelligence`}>Intelligence</Link>
-      <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
-      <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
-      <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
-      <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Ask Case</span>
-      <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
-    </nav>
+    <CaseNav id={id} current="chat" />
     <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="font-serif text-4xl">Ask this case</h1>
         {c && <p className="mt-1 font-mono text-xs text-[var(--accent-copper-ink)]">{c.title}</p>}</div>
@@ -147,7 +139,7 @@ export default function ChatPage() {
               <h2 className="font-semibold">Try asking</h2>
               <p className="mt-1 text-xs text-[var(--ink-secondary)]">Example prompts — answers cite only your uploaded case material.</p>
               <div className="mt-3 flex flex-wrap gap-2">
-                {EXAMPLES.map((e) => <button key={e} className="rounded-[var(--radius-control)] border border-[var(--line-default)] bg-white px-3 py-1.5 text-sm hover:bg-[var(--surface-sunken)]" onClick={() => { setQ(e); }}>{e}</button>)}
+                {EXAMPLES.map((e) => <button key={e} className="rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] px-3 py-1.5 text-sm hover:bg-[var(--surface-sunken)]" onClick={() => { setQ(e); }}>{e}</button>)}
               </div>
             </div>)}
           <ol className="grid gap-4">
@@ -162,7 +154,7 @@ export default function ChatPage() {
             <textarea id="ask-q" rows={2} value={q} onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
               placeholder="Ask about allegations, parties, dates, evidence, provisions…"
-              className="w-full rounded-[var(--radius-control)] border border-[var(--line-default)] bg-white px-3 py-2 text-sm" />
+              className="w-full rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] px-3 py-2 text-sm" />
             <Button disabled={busy || !q.trim()} type="submit">Ask</Button>
           </form>
           <p className="mt-3 text-xs text-[var(--ink-secondary)]">Answers quote only the uploaded case record and validated extraction. They are research assistance, not legal advice — verify citations before relying on them.</p>
@@ -186,7 +178,7 @@ function AnswerCard({ caseId, m, onRetry }: { caseId: string; m: ChatMessage; on
   async function copy() {
     const text = `${ans.answer}\n\n${ans.key_points.map((k, i) => `${i + 1}. ${k}`).join("\n")}`;
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); }
-    catch { /* clipboard unavailable */ }
+    catch { setCopied(false); alert("Copy failed — clipboard is unavailable in this browser context. Select the text manually."); }
   }
   return <li className="rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-4">
     {m.stale && <p role="note" className="mb-2 rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-sunken)] px-2 py-1 text-xs">Based on an older index snapshot (v{m.index_version}). The index has since changed — verify against the current record.</p>}
@@ -200,7 +192,7 @@ function AnswerCard({ caseId, m, onRetry }: { caseId: string; m: ChatMessage; on
       {ans.key_points.length > 0 && <ul className="mt-3 grid gap-1.5">{ans.key_points.map((k, i) => <li key={i} className="border-l-2 border-[var(--accent-copper-ink)] pl-3 text-sm">{k}</li>)}</ul>}
       {ans.citations.length > 0 && <section aria-label="Sources" className="mt-4"><h3 className="text-xs font-semibold uppercase tracking-widest">Sources</h3>
         <ol className="mt-2 grid gap-2">{ans.citations.map((ct, i) => (
-          <li key={ct.id || i} className="rounded-[var(--radius-control)] border border-[var(--line-default)] bg-white p-2.5 text-sm">
+          <li key={ct.id || i} className="rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-2.5 text-sm">
             <p className="font-mono text-xs text-[var(--accent-copper-ink)]">[{i + 1}] {ct.document_name} · p.{ct.page_number ?? "—"}{ct.retrieval_method ? ` · ${ct.retrieval_method}` : ""}</p>
             <blockquote className="mt-1 border-l-2 border-[var(--line-default)] pl-2 text-[13px] italic">“{ct.quote_text}”</blockquote>
             <p className="mt-1 text-xs"><Link className="underline" href={citationHref(caseId, ct)}>Open document at page {ct.page_number ?? 1}</Link></p>

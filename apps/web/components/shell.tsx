@@ -23,5 +23,5 @@ export function Shell({ children }: { children: React.ReactNode }) {
 export function AuthCard({ title, children }: { title: string; children: React.ReactNode }) {
   return <main className="mx-auto max-w-md px-6 py-16"><p className="text-xs font-medium uppercase tracking-widest text-[var(--accent-copper-ink)]">NyaySahayak 2.0</p><h1 className="mt-3 font-serif text-4xl">{title}</h1><div className="mt-6 rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-5">{children}</div></main>;
 }
-export const inputCls = "w-full rounded-[var(--radius-control)] border border-[var(--line-default)] bg-white px-3 py-2 text-sm";
+export const inputCls = "w-full rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] px-3 py-2 text-sm";
 export const labelCls = "grid gap-1 text-sm font-medium";

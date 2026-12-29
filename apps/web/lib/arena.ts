@@ -194,10 +194,28 @@ export async function listFindings(simId: string) {
   }>(`/arena/simulations/${simId}/findings`);
 }
 
+export type ArenaSource = {
+  id: string; kind: string; ref_id: string; label: string; locator: string;
+  available: boolean; target_type: string; target_id: string;
+  authority_kind?: string; authority_id?: string;
+};
+
+export function arenaSourceHref(caseId: string, s: ArenaSource): string | null {
+  if (!s.available) return null;
+  if (s.target_type === "claim") return `/cases/${caseId}/evidence`;
+  if (s.target_type === "citation_check") return `/citations/${s.target_id}`;
+  if (s.target_type === "research_report" && s.target_id) return `/research/reports/${s.target_id}`;
+  if (s.target_type === "saved_authority") {
+    if (s.authority_kind === "judgment" && s.authority_id) return `/research/judgments/${s.authority_id}`;
+    return `/cases/${caseId}/research`;
+  }
+  return null;
+}
+
 export async function listSources(simId: string) {
   return api<{
     simulation_id: string; total: number; note: string;
-    sources: { id: string; kind: string; ref_id: string; label: string; locator: string; available: boolean }[];
+    sources: ArenaSource[];
   }>(`/arena/simulations/${simId}/sources`);
 }
 

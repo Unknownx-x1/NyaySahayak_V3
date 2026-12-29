@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@nyaysahayak/ui";
-import { Shell, inputCls } from "@/components/shell";
+import { Shell, inputCls } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem } from "@/lib/api";
 import { reviewMeta } from "@/lib/intelligence";
 import {
@@ -94,7 +94,7 @@ export default function GraphPage() {
     return ovR;
   }, [id, versionId]);
 
-  const loadGraph = useCallback(async (vid: string | undefined, f: { q: string; review: string; origin: string; doc: string; conf: string }) => {
+  const loadGraph = useCallback(async (vid: string | undefined, f: { q: string; review: string; origin: string; doc: string; conf: string; nodeType?: string; edgeType?: string }) => {
     const params: Record<string, string> = {};
     if (vid) params.version_id = vid;
     if (f.q) params.q = f.q;
@@ -102,6 +102,11 @@ export default function GraphPage() {
     if (f.origin) params.origin = f.origin;
     if (f.doc) params.document_id = f.doc;
     if (f.conf) params.min_confidence = f.conf;
+    // Single-type selections filter server-side (the API takes one type each);
+    // multi-selects still narrow client-side over the fetched window.
+    // Note: listNodes ignores edge_type and listEdges ignores node_type.
+    if (f.nodeType) params.node_type = f.nodeType;
+    if (f.edgeType) params.edge_type = f.edgeType;
     const [nr, er] = await Promise.all([listNodes(id, params), listEdges(id, params)]);
     if (!vid) setVersionId(nr.version.id);
     setNodes(nr.nodes);
@@ -130,7 +135,11 @@ export default function GraphPage() {
     setMsg("");
     setListPage(1);
     try {
-      await loadGraph(versionId || undefined, { q, review, origin, doc: docId, conf: minConf });
+      await loadGraph(versionId || undefined, {
+        q, review, origin, doc: docId, conf: minConf,
+        nodeType: nodeTypes.length === 1 ? nodeTypes[0]! : "",
+        edgeType: edgeTypes.length === 1 ? edgeTypes[0]! : "",
+      });
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Could not load the graph.");
     }
@@ -146,16 +155,18 @@ export default function GraphPage() {
         setMsg("Graph is already current — no changes since the last snapshot.");
       } else if (r.queued) {
         setMsg("Regeneration queued on the worker. Refreshing…");
+        let settled = false;
         for (let i = 0; i < 20; i++) {
           await new Promise((s) => setTimeout(s, 3000));
           const o = await getOverview(id);
-          if (o.version && o.version.id !== versionId && o.version.status === "CURRENT") break;
+          if (o.version && o.version.id !== versionId && o.version.status === "CURRENT") { settled = true; break; }
         }
+        if (!settled) setMsg("Regeneration is still running on the worker. Wait a minute, then press Apply filters to fetch the new snapshot.");
       } else if (r.version) {
         setMsg(`Graph rebuilt: snapshot v${r.version.version_number} (${r.version.node_count} nodes, ${r.version.edge_count} edges).`);
       }
       const o = await loadOverview();
-      if (o.version) await loadGraph(o.version.id, { q, review, origin, doc: docId, conf: minConf });
+      if (o.version) await loadGraph(o.version.id, { q, review, origin, doc: docId, conf: minConf, nodeType: nodeTypes.length === 1 ? nodeTypes[0]! : "", edgeType: edgeTypes.length === 1 ? edgeTypes[0]! : "" });
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Regeneration failed; the last valid snapshot is preserved.");
     } finally {
@@ -167,7 +178,7 @@ export default function GraphPage() {
     setVersionId(vid);
     setErr("");
     try {
-      await loadGraph(vid, { q, review, origin, doc: docId, conf: minConf });
+      await loadGraph(vid, { q, review, origin, doc: docId, conf: minConf, nodeType: nodeTypes.length === 1 ? nodeTypes[0]! : "", edgeType: edgeTypes.length === 1 ? edgeTypes[0]! : "" });
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Could not load that snapshot.");
     }
@@ -211,20 +222,21 @@ export default function GraphPage() {
     }
   }
 
-  async function reviewSel(action: "accept" | "reject", note = "") {
+  async function reviewSel(action: "accept" | "reject" | "needs_clarification" | "correct", note = "", correctedLabel = "") {
     if (!sel) return;
     setErr("");
     try {
       if (sel.kind === "node") {
-        const r = await reviewNode(id, sel.id, action, note);
+        const r = await reviewNode(id, sel.id, action, note, correctedLabel);
         setNodes((prev) => prev.map((n) => (n.id === sel.id ? r.node : n)));
         setDetail((d) => (d?.node ? { ...d, node: r.node } : d));
-        setMsg(action === "accept" ? "Node accepted. The decision survives regeneration." : "Node rejected. The decision survives regeneration.");
+        setMsg(action === "accept" ? "Node accepted. The decision survives regeneration." : action === "reject" ? "Node rejected. The decision survives regeneration." : action === "needs_clarification" ? "Flagged as needing clarification." : "Label corrected; the original is preserved in the override record.");
       } else {
+        if (action === "correct") { setErr("Only node labels can be corrected; accept, reject, or flag the relationship instead."); return; }
         const r = await reviewEdge(id, sel.id, action, note);
         setEdges((prev) => prev.map((e) => (e.id === sel.id ? r.edge : e)));
         setDetail((d) => (d?.edge ? { ...d, edge: r.edge } : d));
-        setMsg(action === "accept" ? "Relationship accepted." : "Relationship rejected.");
+        setMsg(action === "accept" ? "Relationship accepted." : action === "reject" ? "Relationship rejected." : "Flagged as needing clarification.");
       }
     } catch (x) {
       setErr(x instanceof Error ? x.message : "Review failed.");
@@ -268,16 +280,7 @@ export default function GraphPage() {
 
   return (
     <Shell>
-      <nav aria-label="Case sections" className="flex gap-2 border-b border-[var(--line-default)] pb-2 text-sm">
-        <Link className="underline" href={`/cases/${id}`}>Overview</Link>
-        <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
-        <Link className="underline" href={`/cases/${id}/intelligence`}>Intelligence</Link>
-        <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Case Graph</span>
-        <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
-        <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
-        <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
-        <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>
-      </nav>
+      <CaseNav id={id} current="graph" />
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -399,7 +402,7 @@ export default function GraphPage() {
                 </label>
                 <Button type="submit" variant="secondary">Apply filters</Button>
                 {(totalNodes > 200 || totalEdges > 200) && (
-                  <p className="text-xs text-[var(--ink-secondary)]">Large case: showing the first 200 nodes and edges. Narrow the filters or use list view.</p>
+                  <p className="text-xs text-[var(--ink-secondary)]">Large case: showing the first 200 nodes and edges. A single checked type filters on the server; multiple checked types narrow the fetched window, or use list view.</p>
                 )}
               </form>
             </aside>
@@ -488,7 +491,7 @@ function CanvasView({ placed, edges, sel, pan, setPan, drag, canvasW, canvasH, c
         <span className="text-[var(--ink-secondary)]">{placed.length} nodes · {edges.length} relationships</span>
       </div>
       <div
-        className="mt-2 overflow-hidden rounded-[var(--radius-card)] border border-[var(--line-default)] bg-white"
+        className="mt-2 overflow-hidden rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)]"
         style={{ height: 520, cursor: "grab" }}
         role="application"
         aria-label="Interactive case graph. Tab to the list view for a table alternative."
@@ -636,7 +639,7 @@ function ListView({ nodes, edges, totalNodes, totalEdges, caseId, page, setPage,
 function DetailPanel({ detail, sel, caseId, onReview, onExpand, onClose }: {
   detail: { node?: GraphNode; edge?: GraphEdge; related: GraphNode[]; relEdges: GraphEdge[] } | null;
   sel: Sel; caseId: string;
-  onReview: (action: "accept" | "reject") => void;
+  onReview: (action: "accept" | "reject" | "needs_clarification" | "correct", note?: string, correctedLabel?: string) => void;
   onExpand: (id: string) => void; onClose: () => void;
 }) {
   if (!detail || !sel) {
@@ -698,6 +701,8 @@ function DetailPanel({ detail, sel, caseId, onReview, onExpand, onClose }: {
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant="secondary" onClick={() => onReview("accept")}>Accept</Button>
         <Button variant="ghost" onClick={() => onReview("reject")}>Reject</Button>
+        <Button variant="ghost" onClick={() => onReview("needs_clarification")}>Needs clarification</Button>
+        {n && <Button variant="ghost" onClick={() => { const v = window.prompt("Corrected label for this node (the original is preserved):", n.label); if (v && v.trim()) onReview("correct", "", v.trim()); }}>Correct label</Button>}
         {n && <Button variant="ghost" onClick={() => onExpand(n.id)}>Expand</Button>}
       </div>
       {(n?.reviewer_note || e?.reviewer_note) && <p className="mt-2 text-xs text-[var(--ink-secondary)]">Reviewer note: {n?.reviewer_note || e?.reviewer_note}</p>}

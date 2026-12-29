@@ -27,6 +27,22 @@ from app.intel.rules import normalize_ws
 
 SUPERSEDE_AFTER_MIN = 30
 
+_RUN_ITEM_MODELS = (
+    DocumentClassification, ExtractedEntity, EntityMention, ExtractedFact,
+    ExtractedClaim, ExtractedEvent, LegalReference, EvidenceReference,
+    FinancialRecord, ContradictionCandidate,
+)
+
+
+def clear_run_items(db, run_id: str) -> int:
+    """Delete every item row keyed to an extraction run. Makes re-execution under
+    the same run idempotent: a retry never duplicates items and never collides
+    with per-run unique constraints (e.g. DocumentClassification)."""
+    total = 0
+    for model in _RUN_ITEM_MODELS:
+        total += db.query(model).filter_by(extraction_run_id=run_id).delete(synchronize_session=False)
+    return total
+
 
 def _now():
     return datetime.now(UTC)
@@ -144,6 +160,10 @@ def run_extraction(document_id: str, db=None, requested_by: str | None = None, r
         if run is None:
             run = _begin_run(db, doc, requested_by, engine_label)
         else:
+            # Re-execution under an existing run (retry or manual rerun): drop
+            # items a previous attempt may have committed before failing, so the
+            # run holds exactly one attempt's output.
+            clear_run_items(db, run.id)
             run.status = "RUNNING"
             run.started_at = _now()
             run.engine = engine_label
