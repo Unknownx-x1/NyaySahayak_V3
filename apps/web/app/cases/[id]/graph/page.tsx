@@ -273,6 +273,7 @@ export default function GraphPage() {
         <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
         <Link className="underline" href={`/cases/${id}/intelligence`}>Intelligence</Link>
         <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Case Graph</span>
+        <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
         <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
         <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
         <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>

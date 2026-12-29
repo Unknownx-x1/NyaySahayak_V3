@@ -109,6 +109,7 @@ export default function ChatPage() {
       <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
       <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
       <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Ask Case</span>
+      <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
     </nav>
     <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="font-serif text-4xl">Ask this case</h1>

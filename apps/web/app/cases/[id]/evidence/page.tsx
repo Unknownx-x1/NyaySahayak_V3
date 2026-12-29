@@ -243,6 +243,7 @@ export default function EvidencePage() {
         <Link className="underline" href={`/cases/${id}/intelligence`}>Intelligence</Link>
         <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
         <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Evidence</span>
+        <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
         <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>
         <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>
       </nav>

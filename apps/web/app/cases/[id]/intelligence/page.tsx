@@ -41,6 +41,7 @@ export default function IntelligencePage() {
       <Link className="underline" href={`/cases/${id}`}>Overview</Link>
       <Link className="underline" href={`/cases/${id}/documents`}>Documents</Link>
       <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Intelligence</span>
+      <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
       <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
       <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
       <Link className="underline" href={`/cases/${id}/timeline`}>Timeline</Link>

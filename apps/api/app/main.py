@@ -11,6 +11,7 @@ from app.api.v1.rag import router as rag_router
 from app.api.v1.graph import router as graph_router
 from app.api.v1.research import router as research_router
 from app.api.v1.citations import router as citations_router
+from app.api.v1.arena import router as arena_router
 from app.api.v1.evidence import router as evidence_router
 from app.api.v1.timeline import router as timeline_router
 from app.core.config import get_settings
@@ -34,3 +35,4 @@ app.include_router(evidence_router, prefix=s.api_v1_prefix)
 app.include_router(timeline_router, prefix=s.api_v1_prefix)
 app.include_router(research_router, prefix=s.api_v1_prefix)
 app.include_router(citations_router, prefix=s.api_v1_prefix)
+app.include_router(arena_router, prefix=s.api_v1_prefix)

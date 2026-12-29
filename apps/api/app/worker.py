@@ -128,6 +128,21 @@ def embed_legal_corpus_task(self):
     finally:
         db.close()
 
+@celery_app.task(name="run_arena_simulation", bind=True, max_retries=1)
+def run_arena_simulation_task(self, simulation_id: str, user_id: str):
+    from app.arena.orchestrate import run_full
+    from app.db.session import SessionLocal
+    db = SessionLocal()
+    try:
+        try:
+            return run_full(db, simulation_id, user_id)
+        except Exception as exc:
+            if self.request.retries < 1:
+                raise self.retry(exc=exc, countdown=30) from exc
+            raise
+    finally:
+        db.close()
+
 @celery_app.task(name="extract_intelligence", bind=True, max_retries=3)
 def extract_intelligence_task(self, run_id: str):
     from app.db.models import ExtractionRun

@@ -1077,3 +1077,124 @@ class CitationCheckVersion(TimestampMixin, Base):
     results_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
     trigger: Mapped[str] = mapped_column(String(40), default="create")
     created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Phase 9 — Courtroom Arena.
+#
+# Adversarial simulation metadata lives here; case intelligence, research and
+# citations are referenced by id and FROZEN into context snapshots, so later
+# case changes can never silently rewrite a historical simulation. Agent
+# outputs are append-only rows; nothing is ever edited in place.
+# ---------------------------------------------------------------------------
+
+ARENA_SIM_TYPES = ("full_case", "issue", "stress_test", "cross_exam",
+                   "adverse_precedent", "evidence_challenge", "hearing_prep",
+                   "statute_challenge")
+ARENA_STATUS = ("DRAFT", "QUEUED", "RUNNING", "PAUSED", "COMPLETED",
+                "FAILED", "CANCELLED")
+ARENA_ROLES = ("opposing_counsel", "bench_judge", "redteam_critic",
+               "courtroom_coach", "user", "system")
+ARENA_RUN_STATUS = ("QUEUED", "RUNNING", "COMPLETED", "FAILED", "TIMED_OUT",
+                    "CANCELLED", "SKIPPED")
+
+
+class ArenaSimulation(TimestampMixin, Base):
+    """One courtroom preparation simulation for a case."""
+    __tablename__ = "arena_simulations"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    organization_id: Mapped[str] = mapped_column(String(36), index=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    sim_type: Mapped[str] = mapped_column(String(30), default="full_case", index=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    status: Mapped[str] = mapped_column(String(20), default="DRAFT", index=True)
+    config: Mapped[dict] = mapped_column(JSON, default=dict)
+    issues: Mapped[list] = mapped_column(JSON, default=list)
+    progress: Mapped[dict] = mapped_column(JSON, default=dict)
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    context_version: Mapped[int] = mapped_column(Integer, default=0)
+    cancelled_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class ArenaContextSnapshot(TimestampMixin, Base):
+    """Frozen bounded context package for one simulation version. Immutable."""
+    __tablename__ = "arena_context_snapshots"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    simulation_id: Mapped[str] = mapped_column(ForeignKey("arena_simulations.id", ondelete="CASCADE"), index=True)
+    version_number: Mapped[int] = mapped_column(Integer, index=True)
+    package: Mapped[dict] = mapped_column(JSON, default=dict)
+    warnings: Mapped[list] = mapped_column(JSON, default=list)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class ArenaAgentRun(TimestampMixin, Base):
+    """One agent execution. Append-only: retries/follow-ups insert new rows."""
+    __tablename__ = "arena_agent_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    simulation_id: Mapped[str] = mapped_column(ForeignKey("arena_simulations.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(30), index=True)
+    round_number: Mapped[int] = mapped_column(Integer, default=1, index=True)
+    turn_kind: Mapped[str] = mapped_column(String(30), default="opening")  # opening|followup|interactive|cross_review
+    status: Mapped[str] = mapped_column(String(20), default="QUEUED", index=True)
+    output: Mapped[dict] = mapped_column(JSON, default=dict)
+    error_message: Mapped[str] = mapped_column(Text, default="")
+    elapsed_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    engine: Mapped[str] = mapped_column(String(60), default="deterministic_v1")
+    context_version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class ArenaMessage(TimestampMixin, Base):
+    """Persisted conversation turn: user or agent."""
+    __tablename__ = "arena_messages"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    simulation_id: Mapped[str] = mapped_column(ForeignKey("arena_simulations.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(30), index=True)
+    turn_number: Mapped[int] = mapped_column(Integer, index=True)
+    text: Mapped[str] = mapped_column(Text, default="")
+    sources: Mapped[list] = mapped_column(JSON, default=list)
+    agent_run_id: Mapped[str | None] = mapped_column(ForeignKey("arena_agent_runs.id", ondelete="SET NULL"), nullable=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+
+
+class ArenaFinding(TimestampMixin, Base):
+    """One structured preparation finding. hypothetical=True means the point is
+    an AI-generated possibility, not a sourced fact."""
+    __tablename__ = "arena_findings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    simulation_id: Mapped[str] = mapped_column(ForeignKey("arena_simulations.id", ondelete="CASCADE"), index=True)
+    agent_role: Mapped[str] = mapped_column(String(30), index=True)
+    category: Mapped[str] = mapped_column(String(40), index=True)
+    title: Mapped[str] = mapped_column(String(300), default="")
+    detail: Mapped[str] = mapped_column(Text, default="")
+    claim_ids: Mapped[list] = mapped_column(JSON, default=list)
+    evidence_refs: Mapped[list] = mapped_column(JSON, default=list)
+    authority_refs: Mapped[list] = mapped_column(JSON, default=list)
+    hypothetical: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    verification_status: Mapped[str] = mapped_column(String(30), default="UNVERIFIED")
+    agent_run_id: Mapped[str | None] = mapped_column(ForeignKey("arena_agent_runs.id", ondelete="SET NULL"), nullable=True)
+
+
+class ArenaSourceRef(TimestampMixin, Base):
+    """Inspectable source pointer recorded by an agent run. ref_id is validated
+    against the frozen context; available=False marks a limitation, never a
+    silent substitution."""
+    __tablename__ = "arena_source_refs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    simulation_id: Mapped[str] = mapped_column(ForeignKey("arena_simulations.id", ondelete="CASCADE"), index=True)
+    agent_run_id: Mapped[str | None] = mapped_column(ForeignKey("arena_agent_runs.id", ondelete="SET NULL"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(30), index=True)
+    ref_id: Mapped[str] = mapped_column(String(36), index=True)
+    label: Mapped[str] = mapped_column(String(500), default="")
+    locator: Mapped[str] = mapped_column(String(200), default="")
+    available: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class ArenaReport(TimestampMixin, Base):
+    """Versioned final preparation report. Regeneration inserts a new row."""
+    __tablename__ = "arena_reports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
+    simulation_id: Mapped[str] = mapped_column(ForeignKey("arena_simulations.id", ondelete="CASCADE"), index=True)
+    version_number: Mapped[int] = mapped_column(Integer, index=True)
+    sections: Mapped[dict] = mapped_column(JSON, default=dict)
+    generated_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)

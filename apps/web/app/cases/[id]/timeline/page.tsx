@@ -262,6 +262,7 @@ export default function TimelinePage() {
         <Link className="underline" href={`/cases/${id}/graph`}>Case Graph</Link>
         <Link className="underline" href={`/cases/${id}/evidence`}>Evidence</Link>
         <span aria-current="page" className="font-medium text-[var(--accent-primary)]">Timeline</span>
+        <Link className="underline" href={`/cases/${id}/arena`}>Courtroom Arena</Link>
         <Link className="underline" href={`/cases/${id}/chat`}>Ask Case</Link>
       </nav>
 

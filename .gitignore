@@ -42,3 +42,5 @@ pytest-of-*/
 torchinductor_*/
 .tmp-vitest/
 storage/
+
+apps/web/tsconfig.tsbuildinfo
