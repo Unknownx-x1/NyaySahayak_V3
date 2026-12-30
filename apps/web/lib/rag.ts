@@ -3,8 +3,13 @@ import { api } from "./api";
 
 export type Citation = {
   id: string; chunk_id: string; document_id: string; document_name: string;
-  page_number: number | null; quote_text: string; retrieval_method: string; supports_points: number[];
+  page_number: number | null; supporting_text?: string; quote_text?: string;
+  retrieval_method: string; supports_points: number[];
 };
+
+export function citationQuote(citation: Pick<Citation, "supporting_text" | "quote_text">) {
+  return citation.supporting_text?.trim() || citation.quote_text?.trim() || "";
+}
 export type Answer = {
   answer: string; key_points: string[]; citations: Citation[]; limitations: string[];
   epistemic_notes: string[]; insufficient_evidence: boolean;

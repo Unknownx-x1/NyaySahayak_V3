@@ -221,7 +221,10 @@ def preview_report(case_id: str, report_id: str, body: dict, request: Request,
         if latest is None or not latest.config:
             raise AppError("validation_error", "config is required: no previous version to preview.", 422)
         cfg_in = latest.config
-    cfg = normalize_config(cfg_in, t.report_type)
+    try:
+        cfg = normalize_config(cfg_in, t.report_type)
+    except ValueError as e:
+        raise AppError("validation_error", str(e), 422) from e
     _validate_selection(db, t.case_id, cfg)
     snapshot = build_snapshot(db, t.case_id, cfg)
     return {"outline": preview_outline(cfg, snapshot),
@@ -243,7 +246,10 @@ def generate_report(case_id: str, report_id: str, body: dict, request: Request,
         if latest is None or not latest.config:
             raise AppError("validation_error", "config is required: no previous version to regenerate.", 422)
         cfg_in = latest.config
-    cfg = normalize_config(cfg_in, t.report_type)
+    try:
+        cfg = normalize_config(cfg_in, t.report_type)
+    except ValueError as e:
+        raise AppError("validation_error", str(e), 422) from e
     _validate_selection(db, t.case_id, cfg)
     try:
         res = start_generation(db, t.id, cfg, user.id)

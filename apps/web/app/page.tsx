@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Button } from "@nyaysahayak/ui";
+import { buttonClassName } from "@nyaysahayak/ui";
 
 const WORKFLOW = [
   ["Upload the case file", "Ingest pleadings, orders, and evidence. Every page is preserved with its source."],
@@ -38,7 +38,7 @@ export default function Home() {
       <p className="text-xs font-medium uppercase tracking-widest text-[var(--accent-copper-ink)]">NyaySahayak 2.0 · Legal intelligence workspace</p>
       <h1 className="mt-4 max-w-3xl font-serif text-5xl leading-tight sm:text-6xl">From case files to courtroom preparation.</h1>
       <p className="mt-6 max-w-2xl text-base leading-relaxed text-[var(--ink-secondary)]">NyaySahayak turns unstructured Indian litigation files into structured, connected, and traceable case intelligence — so a lawyer can understand the record, research the law, verify every citation, stress-test arguments, and walk in prepared.</p>
-      <div className="mt-8 flex flex-wrap gap-3"><Link href="/register"><Button>Create account</Button></Link><Link href="/login"><Button variant="secondary">Sign in</Button></Link></div>
+      <div className="mt-8 flex flex-wrap gap-3"><Link href="/register" className={buttonClassName()}>Create account</Link><Link href="/login" className={buttonClassName("secondary")}>Sign in</Link></div>
     </section>
 
     <section className="border-t border-[var(--line-default)] bg-[var(--surface-raised)]">
@@ -64,7 +64,7 @@ export default function Home() {
           {PRINCIPLES.map(([title, body]) => <li key={title}><p className="font-serif text-xl">{title}</p><p className="mt-1 text-sm leading-relaxed text-[var(--ink-secondary)]">{body}</p></li>)}
         </ul>
         <p className="mt-8 max-w-3xl text-sm leading-relaxed text-[var(--ink-secondary)]">NyaySahayak provides AI-assisted legal research, document intelligence, and case preparation tools. It does not replace professional legal judgment. AI-generated findings must be independently reviewed. Courtroom simulations are hypothetical and do not predict judicial outcomes.</p>
-        <div className="mt-6 flex flex-wrap gap-3"><Link href="/register"><Button>Start preparing</Button></Link><Link href="/design-system"><Button variant="ghost">Design system</Button></Link></div>
+        <div className="mt-6 flex flex-wrap gap-3"><Link href="/register" className={buttonClassName()}>Start preparing</Link><Link href="/design-system" className={buttonClassName("ghost")}>Design system</Link></div>
       </div>
     </section>
 

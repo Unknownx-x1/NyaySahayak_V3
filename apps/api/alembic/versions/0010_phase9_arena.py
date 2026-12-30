@@ -57,7 +57,7 @@ def upgrade():
         sa.Column("id", STR, primary_key=True),
         sa.Column("simulation_id", STR, sa.ForeignKey("arena_simulations.id", ondelete="CASCADE"), nullable=False, index=True),
         sa.Column("role", sa.String(30), nullable=False, server_default="", index=True),
-        sa.Column("turn_number", sa.Integer, nullable=False, server_default=0, index=True),
+        sa.Column("turn_number", sa.Integer, nullable=False, server_default="0", index=True),
         sa.Column("text", sa.Text, nullable=False, server_default=""),
         sa.Column("sources", sa.JSON, nullable=False, server_default="[]"),
         sa.Column("agent_run_id", STR, sa.ForeignKey("arena_agent_runs.id", ondelete="SET NULL"), nullable=True),

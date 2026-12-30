@@ -291,13 +291,15 @@ def dim_traceability(parsed: dict, resolution: dict, snapshot: dict) -> dict:
 def aggregate(outcomes: dict[str, str], fixture_backed: bool) -> str:
     g = outcomes.get
     prop_fail = g("PROPOSITION") in ("DOES_NOT_SUPPORT", "CONTRADICTS")
-    if g("EXISTENCE") == "NOT_FOUND" or g("PROPOSITION") == "INSUFFICIENT_SOURCE":
+    if g("EXISTENCE") == "NOT_FOUND":
         return "INSUFFICIENT_SOURCE"
     if g("EXISTENCE") == "AMBIGUOUS":
         return "AMBIGUOUS"
     if g("EXISTENCE") == "SOURCE_UNAVAILABLE" or g("SOURCE") == "SOURCE_UNAVAILABLE" \
             or g("TRACEABILITY") == "SOURCE_UNAVAILABLE":
         return "SOURCE_UNAVAILABLE"
+    if g("PROPOSITION") == "INSUFFICIENT_SOURCE":
+        return "INSUFFICIENT_SOURCE"
     if g("IDENTITY") == "MISMATCH_FOUND" or g("QUOTATION") == "MISMATCH" or prop_fail:
         return "FAILED_VERIFICATION"
     if "REQUIRES_HUMAN_REVIEW" in outcomes.values() or "UNABLE_TO_VERIFY" in outcomes.values():

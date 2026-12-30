@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link"; import { useParams } from "next/navigation"; import { useCallback, useEffect, useState } from "react";
-import { Button } from "@nyaysahayak/ui"; import { Shell } from "@/components/shell";
+import { Button, buttonClassName } from "@nyaysahayak/ui"; import { Shell } from "@/components/shell";
 import { api, fileUrl, type DocItem, type DocPage } from "@/lib/api";
 import { formatBytes, methodLabel, statusMeta } from "@/lib/documents";
 
@@ -59,8 +59,8 @@ export default function DocumentDetailPage() {
     {doc.processing_error && <p role="alert" className="mt-3 max-w-3xl rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-3 text-sm text-[var(--status-contradicted)]">{doc.processing_error}</p>}
 
     <div className="mt-4 flex flex-wrap gap-3">
-      {canPreview && <a href={fileUrl(`/documents/${doc.id}/preview`)} target="_blank" rel="noreferrer"><Button variant="secondary">Open original</Button></a>}
-      <a href={fileUrl(`/documents/${doc.id}/download`)}><Button variant="secondary">Download</Button></a>
+      {canPreview && <a href={fileUrl(`/documents/${doc.id}/preview`)} target="_blank" rel="noreferrer" className={buttonClassName("secondary")}>Open original</a>}
+      <a href={fileUrl(`/documents/${doc.id}/download`)} className={buttonClassName("secondary")}>Download</a>
       {(doc.processing_status === "FAILED" || doc.processing_status === "PARTIALLY_COMPLETED") && <Button onClick={retry}>Retry processing</Button>}
       <Button variant="danger" onClick={remove}>Delete</Button>
     </div>

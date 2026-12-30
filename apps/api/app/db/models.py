@@ -371,7 +371,8 @@ class AnswerCitation(Base):
     __tablename__ = "answer_citations"
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uid)
     message_id: Mapped[str] = mapped_column(ForeignKey("conversation_messages.id", ondelete="CASCADE"), index=True)
-    chunk_id: Mapped[str] = mapped_column(String(36), default="")
+    # Structured sources use intel:<kind>:<uuid> instead of a bare chunk UUID.
+    chunk_id: Mapped[str] = mapped_column(String(128), default="")
     document_id: Mapped[str] = mapped_column(String(36), default="")
     document_name: Mapped[str] = mapped_column(String(300), default="")
     page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)

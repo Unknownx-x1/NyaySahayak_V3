@@ -539,6 +539,7 @@ def test_viewer_is_read_only(client):
     from app.db.models import OrganizationMember
     _, h, org, case = _auth(client)
     _ingest(client, h, org)
+    c = _check(client, h, org)
     u2, h2 = register(client, email="v@example.com")
     db = TestSession()
     try:
@@ -551,7 +552,7 @@ def test_viewer_is_read_only(client):
                     json={"citation": _cit(), "organization_id": org["id"]},
                     headers=h2)
     assert r.status_code == 403
-    c = _check(client, h, org)
+    assert r.json()["error"]["code"] != "csrf_failed"
     r = client.get(f"/api/v1/citations/checks/{c['id']}", headers=h2)
     assert r.status_code == 200
     r = client.post(f"/api/v1/citations/checks/{c['id']}/review",

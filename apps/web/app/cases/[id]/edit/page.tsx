@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link"; import { useParams, useRouter } from "next/navigation"; import { useEffect, useState } from "react";
-import { Button } from "@nyaysahayak/ui"; import { Shell, inputCls, labelCls } from "@/components/shell"; import { api, type CaseItem } from "@/lib/api";
+import { Button, buttonClassName } from "@nyaysahayak/ui"; import { Shell, inputCls, labelCls } from "@/components/shell"; import { api, type CaseItem } from "@/lib/api";
 export default function EditCasePage() {
   const { id } = useParams<{ id: string }>(); const [f, setF] = useState<CaseItem | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false); const router = useRouter();
   useEffect(() => { api<{ case: CaseItem }>(`/cases/${id}`).then((r) => setF(r.case)).catch((x) => setErr(x.message)); }, [id]);
@@ -13,5 +13,5 @@ export default function EditCasePage() {
     <div className="grid gap-4 sm:grid-cols-2"><label className={labelCls}>Case number<input className={inputCls} value={f.case_number} onChange={set("case_number")} /></label><label className={labelCls}>Type<select className={inputCls} value={f.case_type} onChange={set("case_type")}>{["civil", "criminal", "writ", "arbitration", "other"].map((t) => <option key={t}>{t}</option>)}</select></label></div>
     <div className="grid gap-4 sm:grid-cols-2"><label className={labelCls}>Jurisdiction<input className={inputCls} value={f.jurisdiction} onChange={set("jurisdiction")} /></label><label className={labelCls}>Court<input className={inputCls} value={f.court} onChange={set("court")} /></label></div>
     <label className={labelCls}>Description<textarea className={inputCls} rows={4} value={f.description} onChange={set("description")} /></label>
-    <div className="flex gap-3"><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button><Link href={`/cases/${id}`}><Button variant="secondary" type="button">Cancel</Button></Link></div></form></Shell>;
+    <div className="flex gap-3"><Button type="submit" disabled={busy}>{busy ? "Saving…" : "Save changes"}</Button><Link href={`/cases/${id}`} className={buttonClassName("secondary")}>Cancel</Link></div></form></Shell>;
 }

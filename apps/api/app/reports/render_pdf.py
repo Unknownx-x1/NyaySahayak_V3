@@ -7,34 +7,29 @@ No screenshots, no invented content — everything comes from blocks.
 from __future__ import annotations
 
 import os
+from itertools import groupby
 
 PAGE_W, PAGE_H = 595.0, 842.0  # A4
 MARGIN = 56.0
 CONTENT_W = PAGE_W - 2 * MARGIN
 FOOTER_Y = PAGE_H - 36.0
 
-_FONT_CANDIDATES = (
-    # Small Devanagari-capable fonts first: embedding a 5MB collection into
-    # every report would bloat artifacts for no reason.
+_DEVANAGARI_FONTS = (
     r"C:/Windows/Fonts/aparaj.ttf",
     "/usr/share/fonts/truetype/lohit-devanagari/Lohit-Devanagari.ttf",
     "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     r"C:/Windows/Fonts/Nirmala.ttc",
     r"C:/Windows/Fonts/Nirmala.ttf",
 )
+_UNICODE_FONTS = (
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+    r"C:/Windows/Fonts/arial.ttf",
+)
 
 
-def _unicode_fontfile() -> str | None:
-    for p in _FONT_CANDIDATES:
-        if os.path.exists(p):
-            return p
-    return None
-
-
-def _needs_unicode(text: str) -> bool:
-    return any(ord(c) > 255 for c in text)
+def _available_font(candidates: tuple[str, ...]) -> str | None:
+    return next((path for path in candidates if os.path.exists(path)), None)
 
 
 class _Doc:
@@ -42,7 +37,10 @@ class _Doc:
         import fitz
         self.fitz = fitz
         self.doc = fitz.open()
-        self.uni_file = _unicode_fontfile()
+        self.font_files = {name: path for name, paths in (
+            ("uni", _UNICODE_FONTS), ("deva", _DEVANAGARI_FONTS),
+        ) if (path := _available_font(paths))}
+        self.fonts = {}
         self.page = None
         self.y = 0.0
         self.footer_left = ""
@@ -50,29 +48,44 @@ class _Doc:
 
     def new_page(self):
         self.page = self.doc.new_page(width=PAGE_W, height=PAGE_H)
-        if self.uni_file:
-            try:
-                self.page.insert_font(fontname="uni", fontfile=self.uni_file)
-            except Exception:
-                pass
         self.y = MARGIN
         return self.page
 
-    def _fonts(self, text: str, bold: bool, serif: bool):
-        if _needs_unicode(text) and self.uni_file:
-            return "uni", 10.0
+    def _fonts(self, bold: bool, serif: bool):
         if bold and serif:
             return "tibo", 13.0
         if serif:
             return "tiro", 11.0
         return ("hebo", 10.0) if bold else ("helv", 10.0)
 
+    def _font(self, name: str):
+        if name not in self.fonts:
+            path = self.font_files.get(name)
+            self.fonts[name] = self.fitz.Font(fontfile=path) if path else self.fitz.Font(fontname=name)
+        return self.fonts[name]
+
+    def _runs(self, text: str, base_font: str):
+        def select_font(char: str) -> str:
+            if ord(char) <= 255:
+                return base_font
+            for name in ("uni", "deva"):
+                if name in self.font_files and self._font(name).has_glyph(ord(char), fallback=False):
+                    return name
+            return base_font
+
+        for name, chars in groupby(text, key=select_font):
+            yield name, "".join(chars)
+
     def _width(self, text: str, fontname: str, size: float) -> float:
-        try:
-            f = self.fitz.Font(fontname=fontname) if fontname != "uni" else self.fitz.Font(fontfile=self.uni_file)
-            return f.text_length(text, fontsize=size)
-        except Exception:
-            return len(text) * size * 0.5
+        return sum(self._font(name).text_length(run, fontsize=size)
+                   for name, run in self._runs(text, fontname))
+
+    def _write(self, page, point, text: str, fontname: str, fontsize: float):
+        x, y = point
+        for name, run in self._runs(text, fontname):
+            page.insert_text((x, y), run, fontname=name, fontsize=fontsize,
+                             fontfile=self.font_files.get(name))
+            x += self._font(name).text_length(run, fontsize=fontsize)
 
     def _wrap(self, text: str, fontname: str, size: float, width: float) -> list[str]:
         words, lines, cur = (text or "").split(), [], ""
@@ -94,20 +107,20 @@ class _Doc:
     def footerize(self):
         for i, page in enumerate(self.doc):
             n = i + 1
-            page.insert_text((MARGIN, FOOTER_Y), self.footer_left,
+            self._write(page, (MARGIN, FOOTER_Y), self.footer_left,
                              fontname="helv", fontsize=8)
             label = f"{self.footer_right} · Page {n} of {len(self.doc)}"
             w = self._width(label, "helv", 8)
-            page.insert_text((PAGE_W - MARGIN - w, FOOTER_Y), label,
+            self._write(page, (PAGE_W - MARGIN - w, FOOTER_Y), label,
                              fontname="helv", fontsize=8)
 
     # -- primitives ---------------------------------------------------------
     def para(self, text: str, bold=False, serif=False, size=None, indent=0.0, gap=6.0):
-        fontname, defsize = self._fonts(text, bold, serif)
+        fontname, defsize = self._fonts(bold, serif)
         size = size or defsize
         for line in self._wrap(text, fontname, size, CONTENT_W - indent):
             self._ensure(size + 4)
-            self.page.insert_text((MARGIN + indent, self.y), line,
+            self._write(self.page, (MARGIN + indent, self.y), line,
                                   fontname=fontname, fontsize=size)
             self.y += size + 3
         self.y += gap
@@ -116,8 +129,7 @@ class _Doc:
         self._ensure(60)
         self.y += 6
         title = f"{numbered}  {text}" if numbered else text
-        fontname = "tibo" if not (_needs_unicode(title) and self.uni_file) else "uni"
-        self.page.insert_text((MARGIN, self.y), title, fontname=fontname, fontsize=13)
+        self._write(self.page, (MARGIN, self.y), title, fontname="tibo", fontsize=13)
         self.y += 20
         self.page.draw_line((MARGIN, self.y), (PAGE_W - MARGIN, self.y), width=0.6)
         self.y += 10
@@ -125,30 +137,29 @@ class _Doc:
     def h2(self, text: str):
         self._ensure(30)
         self.y += 4
-        fontname = "hebo" if not (_needs_unicode(text) and self.uni_file) else "uni"
-        self.page.insert_text((MARGIN, self.y), text, fontname=fontname, fontsize=10.5)
+        self._write(self.page, (MARGIN, self.y), text, fontname="hebo", fontsize=10.5)
         self.y += 16
 
     def bullets(self, items: list[str]):
         for it in items:
-            fontname, size = self._fonts("• " + it, False, False)
+            fontname, size = self._fonts(False, False)
             for li, line in enumerate(self._wrap(it, fontname, size, CONTENT_W - 14)):
                 self._ensure(size + 4)
                 prefix = "• " if li == 0 else "  "
-                self.page.insert_text((MARGIN + 14, self.y), prefix + line,
+                self._write(self.page, (MARGIN + 14, self.y), prefix + line,
                                       fontname=fontname, fontsize=size)
                 self.y += size + 2
             self.y += 3
 
     def warning(self, text: str):
-        fontname, size = self._fonts(text, False, False)
+        fontname, size = self._fonts(False, False)
         lines = self._wrap(text, fontname, size, CONTENT_W - 20)
         h = len(lines) * (size + 3) + 12
         self._ensure(h)
         y0 = self.y
         for line in lines:
             self.y += size + 3
-            self.page.insert_text((MARGIN + 10, self.y), line,
+            self._write(self.page, (MARGIN + 10, self.y), line,
                                   fontname=fontname, fontsize=size)
         self.y += 8
         self.page.draw_rect((MARGIN, y0, PAGE_W - MARGIN, self.y + 2), width=0.6)
@@ -157,19 +168,19 @@ class _Doc:
     def record(self, rows: list):
         for label, value in rows:
             lab = f"{label}: "
-            fontname, size = self._fonts(lab + value, False, False)
-            bfont = "hebo" if not (_needs_unicode(lab) and self.uni_file) else "uni"
+            fontname, size = self._fonts(False, False)
+            bfont = "hebo"
             wrapped = self._wrap(lab + value, fontname, size, CONTENT_W)
             for li, line in enumerate(wrapped):
                 self._ensure(size + 4)
                 if li == 0:
-                    self.page.insert_text((MARGIN, self.y), lab, fontname=bfont, fontsize=size)
+                    self._write(self.page, (MARGIN, self.y), lab, fontname=bfont, fontsize=size)
                     rest = line[len(lab):]
                     if rest:
                         lx = MARGIN + self._width(lab, bfont, size)
-                        self.page.insert_text((lx, self.y), rest, fontname=fontname, fontsize=size)
+                        self._write(self.page, (lx, self.y), rest, fontname=fontname, fontsize=size)
                 else:
-                    self.page.insert_text((MARGIN + 10, self.y), line, fontname=fontname, fontsize=size)
+                    self._write(self.page, (MARGIN + 10, self.y), line, fontname=fontname, fontsize=size)
                 self.y += size + 2
             self.y += 2
         self.y += 4
@@ -184,23 +195,22 @@ class _Doc:
         x = MARGIN
         for i, h in enumerate(headers):
             for li, line in enumerate(header_lines[i]):
-                self.page.insert_text((x + 3, self.y + 4 + li * (size + 2)), line,
+                self._write(self.page, (x + 3, self.y + 4 + li * (size + 2)), line,
                                       fontname="hebo", fontsize=size)
             x += widths[i]
         self.y += hh
         self.page.draw_rect((MARGIN, y0, PAGE_W - MARGIN, self.y), width=0.6)
         for row in rows:
-            cells = [self._wrap(c or "—", "helv" if not (_needs_unicode(c or "") and self.uni_file) else "uni",
+            cells = [self._wrap(c or "—", "helv",
                                 size, widths[i] - 6) for i, c in enumerate(row)]
             rh = max(len(c) for c in cells) * (size + 2) + 6
             self._ensure(rh)
             y0 = self.y
             x = MARGIN
             for i, cell in enumerate(cells):
-                fn = "helv" if not (_needs_unicode(row[i] or "") and self.uni_file) else "uni"
                 for li, line in enumerate(cell):
-                    self.page.insert_text((x + 3, self.y + 4 + li * (size + 2)), line,
-                                          fontname=fn, fontsize=size)
+                    self._write(self.page, (x + 3, self.y + 4 + li * (size + 2)), line,
+                                fontname="helv", fontsize=size)
                 x += widths[i]
             self.y += rh
             self.page.draw_line((MARGIN, self.y), (PAGE_W - MARGIN, self.y), width=0.4)
@@ -293,19 +303,17 @@ def render_pdf(blocks: list[dict], meta: dict) -> tuple[bytes, int, str]:
     ]:
         if not text:
             continue
-        fn = fontname if not (_needs_unicode(text) and final.uni_file) else "uni"
-        for line in final._wrap(text, fn, size, CONTENT_W):
-            final.page.insert_text((MARGIN, y), line, fontname=fn, fontsize=size)
+        for line in final._wrap(text, fontname, size, CONTENT_W):
+            final._write(final.page, (MARGIN, y), line, fontname=fontname, fontsize=size)
             y += size + 5
         y += gap
     for label, value in meta.get("cover_rows", []):
-        fn = "helv" if not (_needs_unicode(label + value) and final.uni_file) else "uni"
-        final.page.insert_text((MARGIN, y), f"{label}: {value}", fontname=fn, fontsize=10)
+        final._write(final.page, (MARGIN, y), f"{label}: {value}", fontname="helv", fontsize=10)
         y += 18
     if meta.get("disclaimer"):
         y += 12
         for line in final._wrap(meta["disclaimer"], "helv", 8.5, CONTENT_W):
-            final.page.insert_text((MARGIN, y), line, fontname="helv", fontsize=8.5)
+            final._write(final.page, (MARGIN, y), line, fontname="helv", fontsize=8.5)
             y += 13
     # TOC
     for _ in range(toc_n):
@@ -320,7 +328,7 @@ def render_pdf(blocks: list[dict], meta: dict) -> tuple[bytes, int, str]:
             tp = final.doc[1 + idx // per_page]
             ty = MARGIN
         pg = str(bpage + offset)
-        tp.insert_text((MARGIN, ty), title[:80], fontname="helv", fontsize=9.5)
+        final._write(tp, (MARGIN, ty), title[:80], fontname="helv", fontsize=9.5)
         w = final._width(pg, "helv", 9.5)
         tp.insert_text((PAGE_W - MARGIN - w, ty), pg, fontname="helv", fontsize=9.5)
         dots = max(0, int((PAGE_W - 2 * MARGIN - final._width(title[:80], "helv", 9.5) - w - 16) / 4))
@@ -337,5 +345,6 @@ def render_pdf(blocks: list[dict], meta: dict) -> tuple[bytes, int, str]:
     # Reopen to count pages reliably
     import fitz
     count = fitz.open(stream=data, filetype="pdf").page_count
-    note = f"unicode:{final.uni_file}" if final.uni_file else "latin-only: no unicode font found on host"
+    paths = ", ".join(final.font_files.values())
+    note = f"unicode:{paths}" if paths else "latin-only: no unicode font found on host"
     return data, count, note

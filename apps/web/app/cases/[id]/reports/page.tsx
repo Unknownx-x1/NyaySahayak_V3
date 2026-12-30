@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@nyaysahayak/ui";
+import { Button, buttonClassName } from "@nyaysahayak/ui";
 import { Shell, inputCls, labelCls } from "@/components/shell";
 import { CaseNav } from "@/components/case-nav";
 import { api } from "@/lib/api";
@@ -178,8 +178,8 @@ export default function ReportsPage() {
               <span className="mt-2 flex flex-wrap gap-2">
                 {v.status === "COMPLETED" && (
                   <>
-                    <a className="underline" href={downloadHref(id, openId, "pdf", v.version_number)}>Download PDF</a>
-                    <a className="underline" href={downloadHref(id, openId, "docx", v.version_number)}>Download DOCX</a>
+                    <a className={buttonClassName("secondary")} href={downloadHref(id, openId, "pdf", v.version_number)}>Download PDF</a>
+                    <a className={buttonClassName("secondary")} href={downloadHref(id, openId, "docx", v.version_number)}>Download DOCX</a>
                     <Button variant="ghost" onClick={async () => { try { const d = await getVersion(id, openId, v.version_number); setVerDetail({ warnings: d.version.warnings, excluded_unreviewed: d.version.excluded_unreviewed }); } catch (e) { setErr(e instanceof Error ? e.message : "Load failed."); } }}>Inspect</Button>
                   </>)}
                 {!isTerminal(v.status) && <Button variant="ghost" onClick={async () => { try { await cancelReport(id, openId); open(openId).catch(() => {}); } catch (e) { setErr(e instanceof Error ? e.message : "Cancel failed."); } }}>Cancel</Button>}

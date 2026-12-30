@@ -65,6 +65,10 @@ def assemble_and_freeze(db, sim, user_id: str) -> dict:
                                 package=package, warnings=warnings,
                                 created_by=user_id))
     sim.context_version = version
+    progress = dict(sim.progress or {})
+    progress.pop("refresh_context", None)
+    progress["stages_done"] = list(dict.fromkeys([*progress.get("stages_done", []), "context"]))
+    sim.progress = progress
     db.commit()
     return {"version": version, "warnings": warnings,
             "truncated": any("truncated" in w for w in warnings)}
@@ -158,7 +162,7 @@ def run_stage(db, sim, role: str, turn_kind: str, focus: dict,
         run.error_message = f"{type(e).__name__}: {e}"[:500]
         run.elapsed_ms = int((time.time() - t0) * 1000)
         db.commit()
-    _mark_progress(db, sim, role, run.status, run.id)
+    _mark_progress(db, sim, role, turn_kind, run.status, run.id)
     return run
 
 
@@ -168,14 +172,15 @@ def _next_round(db, sim, role: str) -> int:
     return n + 1
 
 
-def _mark_progress(db, sim, role: str, status: str, run_id: str):
+def _mark_progress(db, sim, role: str, turn_kind: str, status: str, run_id: str):
     prog = dict(sim.progress or {})
     agents = dict(prog.get("agents") or {})
     agents[role] = {"status": status, "run_id": run_id}
     prog["agents"] = agents
     done = list(prog.get("stages_done") or [])
-    if role not in done:
-        done.append(role)
+    stage = role if turn_kind == "opening" else turn_kind
+    if turn_kind != "interactive" and stage not in done:
+        done.append(stage)
     prog["stages_done"] = done
     sim.progress = prog
     db.commit()
@@ -275,22 +280,26 @@ def run_full(db, sim_id: str, user_id: str) -> dict:
     sim.error_message = ""
     db.commit()
     try:
-        done = set((sim.progress or {}).get("stages_done") or [])
-        if "context" not in done:
+        progress = sim.progress or {}
+        done = set(progress.get("stages_done") or [])
+        if not sim.context_version or progress.get("refresh_context"):
             assemble_and_freeze(db, sim, user_id)
             done.add("context")
         package = _package_of(db, sim)
         if "issues" not in done:
             derive_issues(db, sim, package)
+            _mark_progress_raw(db, sim, "issues", {"count": len(sim.issues)})
             done.add("issues")
         peer: dict = {}
         for role in OPENING_ROLES:
             if _cancelled(db, sim):
                 _skip_remaining(db, sim, [r for r in OPENING_ROLES if r not in peer])
                 return {"status": "CANCELLED", "simulation_id": sim.id}
-            if role in done and _has_run(db, sim, role):
-                peer[role] = _last_output(db, sim, role)
-                continue
+            if role in done:
+                opening_output = _opening_output(db, sim, role)
+                if opening_output is not None:
+                    peer[role] = opening_output
+                    continue
             run = run_stage(db, sim, role, "opening", _focus(sim), None, user_id)
             if run.status == "COMPLETED":
                 peer[role] = run.output
@@ -324,17 +333,13 @@ def run_full(db, sim_id: str, user_id: str) -> dict:
                 "error": sim.error_message}
 
 
-def _has_run(db, sim, role: str) -> bool:
+def _opening_output(db, sim, role: str) -> dict | None:
     from app.db.models import ArenaAgentRun
-    return db.query(ArenaAgentRun).filter_by(
-        simulation_id=sim.id, role=role, status="COMPLETED").first() is not None
-
-
-def _last_output(db, sim, role: str) -> dict:
-    from app.db.models import ArenaAgentRun
-    run = (db.query(ArenaAgentRun).filter_by(simulation_id=sim.id, role=role)
+    run = (db.query(ArenaAgentRun).filter_by(simulation_id=sim.id, role=role,
+                                           turn_kind="opening", status="COMPLETED",
+                                           context_version=sim.context_version)
            .order_by(ArenaAgentRun.round_number.desc()).first())
-    return dict(run.output) if run else {}
+    return dict(run.output) if run else None
 
 
 def _skip_remaining(db, sim, roles: list[str]):

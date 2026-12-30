@@ -2,7 +2,7 @@
 import Link from "next/link"; import { useParams } from "next/navigation"; import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@nyaysahayak/ui"; import { Shell } from "@/components/shell"; import { CaseNav } from "@/components/case-nav";
 import { api, type CaseItem } from "@/lib/api";
-import { askQuestion, citationHref, createConversation, deleteConversation, emptyAnswer, getIndexStatus, listConversations, listMessages, renameConversation, requestReindex, type Answer, type ChatMessage, type Conversation, type IndexStatus } from "@/lib/rag";
+import { askQuestion, citationHref, citationQuote, createConversation, deleteConversation, emptyAnswer, getIndexStatus, listConversations, listMessages, renameConversation, requestReindex, type Answer, type ChatMessage, type Conversation, type IndexStatus } from "@/lib/rag";
 
 const EXAMPLES = [
   "Summarize this case.",
@@ -125,10 +125,13 @@ export default function ChatPage() {
             {convs.map((cv) => (
               <li key={cv.id} className={`rounded-[var(--radius-control)] border px-2 py-1.5 text-sm ${active === cv.id ? "border-[var(--accent-primary)] bg-[var(--surface-sunken)]" : "border-transparent hover:bg-[var(--surface-sunken)]"}`}>
                 <button className="block w-full truncate text-left font-medium" onClick={() => setActive(cv.id)} aria-current={active === cv.id ? "true" : undefined}>{cv.title}</button>
-                <p className="mt-0.5 flex justify-between text-xs text-[var(--ink-secondary)]">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-[var(--ink-secondary)]">
                   <span>{cv.messages} message(s)</span>
-                  <span><button className="underline" onClick={() => rename(cv.id, cv.title)}>Rename</button>{" · "}<button className="underline" onClick={() => remove(cv.id)}>Delete</button></span>
-                </p>
+                  <div className="flex items-center gap-1">
+                    <button className="text-sm underline" onClick={() => rename(cv.id, cv.title)}>Rename</button>
+                    <button className="text-sm underline" onClick={() => remove(cv.id)}>Delete</button>
+                  </div>
+                </div>
               </li>))}
           </ul>
         </aside>
@@ -149,12 +152,12 @@ export default function ChatPage() {
           </ol>
           {busy && <p className="mt-3 text-sm" aria-busy="true" aria-live="polite">Searching the case record and composing a grounded answer…</p>}
           <div ref={bottom} />
-          <form className="mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); ask(); }}>
+          <form className="mt-4 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); ask(); }}>
             <label className="sr-only" htmlFor="ask-q">Ask about this case</label>
             <textarea id="ask-q" rows={2} value={q} onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } }}
               placeholder="Ask about allegations, parties, dates, evidence, provisions…"
-              className="w-full rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] px-3 py-2 text-sm" />
+              className="min-h-12 min-w-0 flex-1 rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] px-3 py-2.5 text-base leading-5 sm:text-sm" />
             <Button disabled={busy || !q.trim()} type="submit">Ask</Button>
           </form>
           <p className="mt-3 text-xs text-[var(--ink-secondary)]">Answers quote only the uploaded case record and validated extraction. They are research assistance, not legal advice — verify citations before relying on them.</p>
@@ -194,15 +197,15 @@ function AnswerCard({ caseId, m, onRetry }: { caseId: string; m: ChatMessage; on
         <ol className="mt-2 grid gap-2">{ans.citations.map((ct, i) => (
           <li key={ct.id || i} className="rounded-[var(--radius-control)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-2.5 text-sm">
             <p className="font-mono text-xs text-[var(--accent-copper-ink)]">[{i + 1}] {ct.document_name} · p.{ct.page_number ?? "—"}{ct.retrieval_method ? ` · ${ct.retrieval_method}` : ""}</p>
-            <blockquote className="mt-1 border-l-2 border-[var(--line-default)] pl-2 text-[13px] italic">“{ct.quote_text}”</blockquote>
+            {citationQuote(ct) && <blockquote className="mt-1 border-l-2 border-[var(--line-default)] pl-2 text-[13px] italic">“{citationQuote(ct)}”</blockquote>}
             <p className="mt-1 text-xs"><Link className="underline" href={citationHref(caseId, ct)}>Open document at page {ct.page_number ?? 1}</Link></p>
           </li>))}</ol></section>}
       {ans.epistemic_notes.length > 0 && <ul className="mt-3 grid gap-1">{ans.epistemic_notes.map((n, i) => <li key={i} className="text-xs text-[var(--ink-secondary)]">◦ {n}</li>)}</ul>}
       {ans.limitations.length > 0 && <ul className="mt-1 grid gap-1">{ans.limitations.map((n, i) => <li key={i} className="text-xs text-[var(--ink-secondary)]">◦ {n}</li>)}</ul>}
-      <div className="mt-3 flex items-center gap-3 text-xs text-[var(--ink-secondary)]">
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[var(--ink-secondary)]">
         <span>{m.model === "extractive_v1" || m.model.startsWith("extractive") ? "Extractive summary — no language model" : `Answered by ${m.model}`}</span>
-        <button className="underline" onClick={copy}>{copied ? "Copied" : "Copy answer"}</button>
-        <button className="underline" onClick={onRetry}>Retry</button>
+        <Button variant="secondary" onClick={copy}>{copied ? "Copied" : "Copy answer"}</Button>
+        <Button variant="ghost" onClick={onRetry}>Retry</Button>
       </div>
     </>)}
   </li>;

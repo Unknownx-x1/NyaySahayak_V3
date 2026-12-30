@@ -22,13 +22,14 @@ export const CASE_SECTIONS = [
 export type CaseSectionKey = (typeof CASE_SECTIONS)[number][0];
 
 export function CaseNav({ id, current }: { id: string; current: CaseSectionKey | string }) {
+  const itemClass = "inline-flex min-h-[var(--control-min-size)] items-center whitespace-nowrap rounded-[var(--radius-control)] px-3 text-sm font-medium";
   return (
-    <nav aria-label="Case sections" className="flex flex-wrap gap-x-3 gap-y-2 border-b border-[var(--line-default)] pb-2 text-sm">
+    <nav aria-label="Case sections" className="mb-5 flex flex-wrap gap-1 rounded-[var(--radius-card)] border border-[var(--line-default)] bg-[var(--surface-raised)] p-1.5">
       {CASE_SECTIONS.map(([key, label, href]) =>
         key === current ? (
-          <span key={key} aria-current="page" className="font-medium text-[var(--accent-primary)]">{label}</span>
+          <span key={key} aria-current="page" className={`${itemClass} bg-[var(--accent-primary)] text-white`}>{label}</span>
         ) : (
-          <Link key={key} className="underline" href={`/cases/${id}${href}`}>{label}</Link>
+          <Link key={key} className={`${itemClass} text-[var(--ink-secondary)] hover:bg-[var(--surface-sunken)] hover:text-[var(--ink-primary)]`} href={`/cases/${id}${href}`}>{label}</Link>
         ),
       )}
     </nav>

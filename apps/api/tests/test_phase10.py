@@ -109,7 +109,7 @@ def _inline(client, h, case_id, report_id, config=None):
     monkey.setattr(P, "queue_or_run", lambda rid, uid, db=None: P.generate_version(
         TestSession(), rid, uid))
     try:
-        body = {"config": config} if config else {}
+        body = {"config": config} if config is not None else {}
         r = client.post(f"/api/v1/cases/{case_id}/reports/{report_id}/generate",
                         json=body, headers=h)
     finally:
@@ -162,7 +162,8 @@ def test_report_config_validation(client):
 def test_cross_case_selection_rejected(client):
     from app.db.models import Document
     _, h, _org, case = _setup(client)
-    _, _, _, case_b = _setup(client, email="b@example.com")
+    with type(client)(client.app) as other_client:
+        _, _, _, case_b = _setup(other_client, email="b@example.com")
     db = TestSession()
     try:
         foreign = db.query(Document).filter_by(case_id=case_b["id"]).first()
@@ -172,6 +173,7 @@ def test_cross_case_selection_rejected(client):
         db.close()
     r = client.post(f"/api/v1/cases/{case['id']}/reports",
                     json={"report_type": "evidence_only", "title": "X"}, headers=h)
+    assert r.status_code == 201, r.text
     rid = r.json()["report"]["id"]
     for bad_ids in (["00000000-0000-0000-0000-000000000000"], [foreign_id]):
         cfg = {"sections": ["claims"], "document_ids": bad_ids,
@@ -243,12 +245,16 @@ def test_pdf_docx_content_and_integrity(client):
     from docx import Document as DocxDocument
     _, h, org, case = _setup(client, extra_docs=(("unicode-note.txt", UNICODE_NOTE),))
     _seed_research(client, h, org, case)
+    _start_arena(client, h, case)
     r = client.post(f"/api/v1/cases/{case['id']}/reports",
-                    json={"report_type": "full_preparation", "title": "Full"}, headers=h)
+                    json={"report_type": "full_preparation"}, headers=h)
     rid = r.json()["report"]["id"]
-    res = _inline(client, h, case["id"], rid)
-    assert res["state"] == "completed" and res["pdf_pages"] >= 4
+    res = _inline(client, h, case["id"], rid, {"include_unreviewed": True})
+    assert res["state"] == "completed"
     v = res["version_number"]
+    version = client.get(f"/api/v1/cases/{case['id']}/reports/{rid}/versions/{v}")
+    assert version.status_code == 200, version.text
+    assert version.json()["version"]["pdf_pages"] >= 4
     r = client.get(f"/api/v1/cases/{case['id']}/reports/{rid}/download",
                    params={"format": "pdf", "version": v}, headers=h)
     assert r.status_code == 200 and r.content[:4] == b"%PDF"
@@ -293,7 +299,7 @@ def test_stale_detection_and_history_immutable(client):
     r = client.post(f"/api/v1/cases/{case['id']}/reports",
                     json={"report_type": "full_preparation", "title": "T"}, headers=h)
     rid = r.json()["report"]["id"]
-    res = _inline(client, h, case["id"], rid)
+    res = _inline(client, h, case["id"], rid, {})
     assert res["state"] == "completed"
     db = TestSession()
     try:
@@ -324,7 +330,7 @@ def test_failed_generation_preserves_previous_version(client, monkeypatch):
     r = client.post(f"/api/v1/cases/{case['id']}/reports",
                     json={"report_type": "evidence_only", "title": "E"}, headers=h)
     rid = r.json()["report"]["id"]
-    res = _inline(client, h, case["id"], rid)
+    res = _inline(client, h, case["id"], rid, {})
     assert res["state"] == "completed"
     monkeypatch.setattr(RP, "render_pdf", lambda blocks, meta: (_ for _ in ()).throw(RuntimeError("boom")))
     res2 = _inline(client, h, case["id"], rid,
@@ -359,13 +365,14 @@ def test_download_auth_tenant_and_case_isolation(client, monkeypatch):
         assert r.status_code == 202, r.text
     finally:
         monkey.undo()
-    _, h3 = register(client, email="stranger@example.com")
-    make_org_case(client, h3)
-    r = client.get(f"/api/v1/cases/{case['id']}/reports/{rid}/download",
-                   params={"format": "pdf"}, headers=h3)
-    assert r.status_code in (403, 404)
-    # Cross-case access with a valid token: the same report id under no case.
-    r = client.get(f"/api/v1/cases/{case['id']}/reports/{rid}/versions/99", headers=h)
+    with type(client)(client.app) as stranger:
+        url = f"/api/v1/cases/{case['id']}/reports/{rid}/download"
+        assert stranger.get(url, params={"format": "pdf"}).status_code == 401
+        _, h3 = register(stranger, email="stranger@example.com")
+        make_org_case(stranger, h3)
+        assert stranger.get(url, params={"format": "pdf"}).status_code in (403, 404)
+    _, other_case = make_org_case(client, h)
+    r = client.get(f"/api/v1/cases/{other_case['id']}/reports/{rid}/versions/1", headers=h)
     assert r.status_code == 404
 
 
@@ -421,7 +428,7 @@ def _snapshot(client, h, case, **cfg_kw):
 def test_snapshot_preserves_provenance_and_epistemics(client):
     _, h, org, case = _setup(client)
     _seed_research(client, h, org, case)
-    snap = _snapshot(client, h, case)
+    snap = _snapshot(client, h, case, include_unreviewed=True)
     allege = [f for f in snap["facts"] if f["epistemic"] == "ALLEGATION"]
     assert allege, "charge-like facts must keep the ALLEGATION label"
     assert all(f["document"] and f["review"] for f in snap["facts"])
@@ -446,7 +453,6 @@ def test_snapshot_fixture_and_citation_status(client):
     texts = [str(bl.get("text", "")) for bl in blocks if bl.get("kind") == "p"]
     rows = [str(r) for bl in blocks if bl.get("kind") == "record" for r in bl.get("rows", [])]
     assert any("FIXTURE" in t for t in texts + rows)
-    assert any("Simulation — not a judicial outcome" in t for t in texts)
 
 
 def test_arena_disclaimer_and_hypothetical_split(client):

@@ -172,7 +172,7 @@ def start_simulation(sim_id: str, body: dict, request: Request,
                        "Simulation was cancelled; create a new one to re-run.", 422)
     if sim.status == "COMPLETED":
         # reopening: new context freeze, pipeline resumes remaining stages
-        sim.status = "DRAFT"
+        sim.progress = {"refresh_context": True}
     sim.status = "QUEUED"
     db.commit()
     res = O.queue_or_run(sim.id, user.id, db=db)

@@ -1,5 +1,35 @@
 @import "@nyaysahayak/design-tokens/css";
 @import "tailwindcss";
+@source "../../../packages/ui/src";
+
+@layer base {
+  :root {
+    --control-min-size: 2.75rem;
+  }
+
+  button,
+  [role="button"],
+  input[type="button"],
+  input[type="submit"],
+  input[type="reset"] {
+    min-block-size: var(--control-min-size);
+    min-inline-size: var(--control-min-size);
+  }
+
+  button:enabled,
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:where(.underline) {
+    padding-inline: 0.375rem;
+    text-underline-offset: 0.2em;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
 @theme inline {
   --color-surface-base: var(--surface-base); --color-surface-raised: var(--surface-raised); --color-surface-sunken: var(--surface-sunken);
   --color-ink-primary: var(--ink-primary); --color-ink-secondary: var(--ink-secondary); --color-line: var(--line-default);

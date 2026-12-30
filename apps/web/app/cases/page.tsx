@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link"; import { useEffect, useState } from "react";
-import { Button, StatusBadge } from "@nyaysahayak/ui"; import { Shell, inputCls } from "@/components/shell"; import { api, type CaseItem } from "@/lib/api";
+import { buttonClassName, StatusBadge } from "@nyaysahayak/ui"; import { Shell, inputCls } from "@/components/shell"; import { api, type CaseItem } from "@/lib/api";
 export default function CasesPage() {
   const [q, setQ] = useState(""); const [type, setType] = useState(""); const [status, setStatus] = useState(""); const [rows, setRows] = useState<CaseItem[] | null>(null); const [err, setErr] = useState("");
   useEffect(() => { const t = setTimeout(() => { const p = new URLSearchParams({ q, case_type: type, status }); api<{ cases: CaseItem[] }>(`/cases?${p}`).then((r) => setRows(r.cases)).catch((x) => setErr(x.message)); }, 250); return () => clearTimeout(t); }, [q, type, status]);
   return <Shell>
-    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="font-serif text-4xl">Cases</h1><Link href="/cases/new"><Button>New case</Button></Link></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="font-serif text-4xl">Cases</h1><Link href="/cases/new" className={buttonClassName()}>New case</Link></div>
     <div className="mt-5 flex flex-wrap gap-3">
       <input aria-label="Search cases" placeholder="Search title or case number…" className={`${inputCls} max-w-xs`} value={q} onChange={(e) => setQ(e.target.value)} />
       <select aria-label="Case type" className={inputCls.replace("w-full", "w-auto")} value={type} onChange={(e) => setType(e.target.value)}><option value="">All types</option>{["civil", "criminal", "writ", "arbitration", "other"].map((t) => <option key={t} value={t}>{t}</option>)}</select>
